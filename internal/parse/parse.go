@@ -47,6 +47,9 @@ func (d Detector) Detect(data []byte) Format {
 	if strings.HasSuffix(low, ".json") || strings.HasSuffix(low, ".jsonc") {
 		return JSON
 	}
+	if strings.HasSuffix(low, ".jsonl") || strings.HasSuffix(low, ".ndjson") {
+		return JSONL
+	}
 	if strings.HasSuffix(low, ".yaml") || strings.HasSuffix(low, ".yml") {
 		return YAML
 	}

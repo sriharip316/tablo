@@ -723,3 +723,33 @@ func TestParse_JSONLRejectsTrailingData(t *testing.T) {
 		t.Errorf("clean JSONL should parse, got %v", err)
 	}
 }
+
+// Regression: .jsonl and .ndjson extensions must select the JSONL parser so
+// files of primitives (strings, numbers) don't fall through to YAML.
+func TestDetect_JSONLExtensions(t *testing.T) {
+	cases := map[string]struct {
+		path string
+		want Format
+	}{
+		"jsonl lowercase": {"data/items.jsonl", JSONL},
+		"jsonl uppercase": {"data/ITEMS.JSONL", JSONL},
+		"ndjson":          {"data/items.ndjson", JSONL},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := (Detector{FilePath: tc.path}).Detect([]byte("\"alice\"\n\"bob\"")); got != tc.want {
+				t.Fatalf("Detect(%s) = %v, want %v", tc.path, got, tc.want)
+			}
+		})
+	}
+
+	// primitives in a .jsonl file parse as one value per line
+	v, err := Parse([]byte("\"alice\"\n\"bob\"\n"), JSONL, ParseOptions{})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	arr, ok := v.([]any)
+	if !ok || len(arr) != 2 || arr[0] != "alice" || arr[1] != "bob" {
+		t.Fatalf("expected [alice bob], got %v", v)
+	}
+}
