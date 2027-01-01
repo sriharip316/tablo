@@ -559,3 +559,44 @@ func TestParse_JSONLWithArrays(t *testing.T) {
 		}
 	}
 }
+
+// Regression: valid multi-line JSON must not be misdetected as JSONL.
+func TestDetect_MultiLineJSONIsJSON(t *testing.T) {
+	cases := map[string]struct {
+		data []byte
+		want Format
+	}{
+		"pretty array":           {[]byte("[\n{\"a\": 1}\n]"), JSON},
+		"array newline first":    {[]byte("[\n{\"a\": 1}]"), JSON},
+		"pretty object":          {[]byte("{\n  \"a\": 1,\n  \"b\": 2\n}"), JSON},
+		"nested pretty":          {[]byte("{\n  \"a\": {\n    \"b\": 1\n  }\n}"), JSON},
+		"real jsonl":             {[]byte("{\"a\": 1}\n{\"b\": 2}"), JSONL},
+		"real jsonl arrays":      {[]byte("[{\"a\": 1}]\n[{\"a\": 2}]"), JSONL},
+		"jsonl with blank lines": {[]byte("{\"a\": 1}\n\n{\"b\": 2}"), JSONL},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			got := Detector{}.Detect(tc.data)
+			if got != tc.want {
+				t.Fatalf("Detect(%q) = %v, want %v", tc.data, got, tc.want)
+			}
+		})
+	}
+}
+
+// Regression: multi-line JSON detected as JSON must parse successfully.
+func TestParse_MultiLineJSONAutoDetected(t *testing.T) {
+	data := []byte("[\n{\"a\": 1},\n{\"a\": 2}\n]")
+	f := Detector{}.Detect(data)
+	if f != JSON {
+		t.Fatalf("expected JSON detection, got %v", f)
+	}
+	v, err := Parse(data, f, ParseOptions{})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	arr, ok := v.([]any)
+	if !ok || len(arr) != 2 {
+		t.Fatalf("expected 2 objects, got %v", v)
+	}
+}
