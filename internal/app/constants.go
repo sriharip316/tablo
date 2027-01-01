@@ -18,7 +18,6 @@ const (
 	DefaultBoolStr        = "true:false"
 	DefaultPrecision      = -1 // no change
 	DefaultLimit          = 0  // no limit
-	DefaultColor          = "auto"
 
 	// Selection defaults
 	DefaultStrictSelect = false
@@ -63,13 +62,6 @@ const (
 	WrapModeOff  = "off"
 	WrapModeWord = "word"
 	WrapModeChar = "char"
-)
-
-// Color constants
-const (
-	ColorAuto   = "auto"
-	ColorAlways = "always"
-	ColorNever  = "never"
 )
 
 // File extensions

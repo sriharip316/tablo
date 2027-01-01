@@ -69,7 +69,6 @@ type OutputConfig struct {
 	FilePath       string
 	IndexColumn    bool
 	Limit          int
-	Color          string
 }
 
 type GeneralConfig struct {
@@ -426,7 +425,6 @@ func (app *Application) renderOutput(model render.Model) (string, error) {
 		NullStr:        app.config.Output.NullStr,
 		BoolStr:        app.config.Output.BoolStr,
 		Precision:      app.config.Output.Precision,
-		Color:          app.config.Output.Color,
 	}
 
 	return render.Render(model, opts)

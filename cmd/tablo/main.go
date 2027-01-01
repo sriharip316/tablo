@@ -71,7 +71,6 @@ func main() {
 	root.Flags().StringVarP(&config.Output.FilePath, "output", "o", "", "Write output to file instead of stdout")
 	root.Flags().BoolVar(&config.Output.IndexColumn, "index-column", false, "Include INDEX column for arrays")
 	root.Flags().IntVar(&config.Output.Limit, "limit", 0, "Limit number of rows printed; 0 = all")
-	root.Flags().StringVar(&config.Output.Color, "color", "auto", "Colorize output: auto|always|never")
 
 	// general
 	root.Flags().BoolVar(&config.General.Quiet, "quiet", false, "Suppress non-error logging")

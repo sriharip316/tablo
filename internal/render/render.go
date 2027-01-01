@@ -45,7 +45,6 @@ type Options struct {
 	NullStr        string
 	BoolStr        string // format true:false
 	Precision      int
-	Color          string // auto|always|never (noop for now)
 }
 
 func FromPrimitiveArray(arr []any, index bool, limit int) Model {
