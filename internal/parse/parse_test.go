@@ -600,3 +600,26 @@ func TestParse_MultiLineJSONAutoDetected(t *testing.T) {
 		t.Fatalf("expected 2 objects, got %v", v)
 	}
 }
+
+// Regression: trailing garbage or concatenated objects after the first JSON
+// value must fail instead of being silently dropped.
+func TestParse_JSONRejectsTrailingData(t *testing.T) {
+	cases := []string{
+		`{"a":1} garbage`,
+		`{"a":1}` + "\n" + `{"b":2}`,
+		`[1,2] [3]`,
+		`{"a":1} 42`,
+	}
+	for _, data := range cases {
+		if _, err := Parse([]byte(data), JSON, ParseOptions{}); err == nil {
+			t.Errorf("Parse(%q) expected error for trailing data, got nil", data)
+		}
+	}
+
+	// valid single values with trailing whitespace still parse
+	for _, data := range []string{"{\"a\": 1}\n", "\t[1, 2]  \n"} {
+		if _, err := Parse([]byte(data), JSON, ParseOptions{}); err != nil {
+			t.Errorf("Parse(%q) unexpected error: %v", data, err)
+		}
+	}
+}

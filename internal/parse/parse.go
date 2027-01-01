@@ -147,6 +147,11 @@ func parseJSON(data []byte) (any, error) {
 	if err := dec.Decode(&v); err != nil {
 		return nil, err
 	}
+	// Reject anything after the first JSON value (garbage or concatenated
+	// objects), which Decode would otherwise silently drop.
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return nil, errors.New("invalid JSON: unexpected data after the first JSON value")
+	}
 	return normalize(v), nil
 }
 
