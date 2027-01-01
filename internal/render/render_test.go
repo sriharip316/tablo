@@ -96,6 +96,20 @@ func TestRender_FromFlatRowsPrimitiveRows(t *testing.T) {
 	}
 }
 
+// Regression: selection that removes every column from rows must render
+// nothing, matching the single-object KV behavior — a zero-column table
+// draws no borders even though rows are technically present.
+func TestRender_EmptyHeadersRendersNothing(t *testing.T) {
+	m := Model{Mode: ModeRows, Headers: []string{}, Rows: [][]any{{}, {}}}
+	out, err := Render(m, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "" {
+		t.Fatalf("expected empty output for zero-column rows, got %q", out)
+	}
+}
+
 func TestRender_HTMLOutput(t *testing.T) {
 	kv := flatten.FlatKV{"name": "John", "age": 30}
 	m := Model{Mode: ModeObjectKV, KV: kv}
