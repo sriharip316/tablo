@@ -423,7 +423,7 @@ func (app *Application) readSelectFile() ([]string, error) {
 	}
 
 	var patterns []string
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" || line[0] == '#' {
 			continue

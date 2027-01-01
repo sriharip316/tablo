@@ -11,9 +11,6 @@ permissions:
 jobs:
     test-linux:
         name: Test and coverage (Linux)
-        strategy:
-            matrix:
-                go-version: ["1.26"]
         runs-on: ubuntu-latest
         steps:
             - name: Checkout
@@ -22,14 +19,13 @@ jobs:
             - name: Setup Go
               uses: actions/setup-go@v7
               with:
-                  go-version: ${{ matrix.go-version }}
+                  go-version-file: go.mod
                   cache: true
 
             - name: Run CI (tidy, lint, test, coverage)
               run: make ci
 
             - name: Upload coverage to Codecov
-              if: ${{ matrix.go-version == '1.26' }}
               uses: codecov/codecov-action@v7
               with:
                   token: ${{ secrets.CODECOV_TOKEN }}

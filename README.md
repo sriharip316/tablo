@@ -1,6 +1,6 @@
 # tablo
 
-A CLI tool to render CSV/JSON/JSONL/YAML as pretty tables. It supports flattening of nested objects, selecting/excluding columns, filtering rows, and multiple output styles.
+A CLI tool to render CSV/JSON/JSONC/JSONL/YAML as pretty tables. It supports flattening of nested objects, selecting/excluding columns, filtering rows, and multiple output styles.
 
 ## Quick start
 
@@ -73,7 +73,7 @@ Notes:
 
 ### CSV input
 
-Tablo can parse CSV files or piped CSV data. The first row is treated as headers, and subsequent rows as data objects.
+Tablo can parse CSV files or piped CSV data. The first row is treated as headers, and subsequent rows as data objects (pass `--csv-no-header` for headerless CSV to generate `col0`, `col1`, ...).
 
 Command:
 
@@ -95,7 +95,7 @@ Output:
 
 ### JSON Lines (JSONL) input
 
-JSONL format allows one JSON value per line. Arrays in JSONL are automatically flattened into individual rows.
+JSONL format (`.jsonl`, `.ndjson`) allows one JSON value per line. Arrays in JSONL are automatically flattened into individual rows. JSON input also supports JSONC comments (`//` and `/* */`, including `.jsonc` files).
 
 Command:
 
@@ -156,7 +156,7 @@ Output:
 
 ### Sorting rows
 
-Command:
+Sort rows using the `--sort` flag with one or more column names (comma-separated, repeatable):
 
 ```bash
 tablo -i '[{"name":"Charlie","age":35},{"name":"Alice","age":30},{"name":"Bob","age":25}]' --sort age
@@ -176,59 +176,50 @@ Output:
 
 #### Per-column sort direction
 
-You can specify sort direction for each column individually using `+` (ascending) or `-` (descending) prefixes:
+Specify direction per column using `+` (ascending, default) or `-` (descending) prefixes:
 
 ```bash
 # Sort by department (ascending), then by age (descending)
-tablo -f data.json --sort 'department,-age'
+tablo -f demo/data/users.json --sort 'department,-age'
 
 # Explicit ascending prefix (same as no prefix)
-tablo -f data.json --sort '+name,-salary'
+tablo -f demo/data/users.json --sort '+name,-salary'
 
 # Mixed directions with multiple columns
-tablo -f data.json --sort 'active,-salary,name'
+tablo -f demo/data/users.json --sort 'active,-salary,name'
 ```
 
-Notes:
+#### Sort semantics
 
-- `--sort 'column1,column2'` sorts by multiple columns in order
-- `--sort '+column1,-column2'` sorts column1 ascending, column2 descending
-- Works with flattened paths (e.g., `--sort 'user.name,-user.age'`)
+- **Numbers**: sorted numerically (exact for 64-bit integers and integer-vs-float comparisons)
+- **Strings**: sorted lexicographically
+- **Booleans**: `false` comes before `true`
+- **Null values**: sorted first in ascending order (last in descending order)
+- **Mixed types**: ranked `null < number < string < bool` (deterministic, transitive ordering)
 
-### Row sorting
-
-Sort rows using the `--sort` flag with column names:
-
-- `--sort 'name'` - sort by a single column
-- `--sort 'name,age'` - sort by multiple columns (comma-separated)
-
-Sorting supports different data types:
-
-- **Numbers**: sorted numerically (e.g., 1, 2, 10, 100)
-- **Strings**: sorted alphabetically
-- **Booleans**: false comes before true
-- **Mixed types**: fall back to string comparison
-- **Null values**: always sorted first
-
-This works with flattened paths when using `--dive`.
+Works with flattened paths when using `--dive` (e.g., `--sort 'user.name,-user.age'`).
 
 Example:
 
 ```bash
-tablo -f employees.json --sort 'department,age' --select 'name,department,age'
+tablo -f demo/data/users.json --sort 'department,age' --select 'name,department,age'
 ```
 
 Output:
 
 ```
-┏━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━┓
-┃ name    ┃ department  ┃ age ┃
-┣━━━━━━━━━╋━━━━━━━━━━━━━╋━━━━━┫
-┃ Bob     ┃ Engineering ┃ 25  ┃
-┃ Charlie ┃ Engineering ┃ 35  ┃
-┃ David   ┃ Marketing   ┃ 28  ┃
-┃ Alice   ┃ Marketing   ┃ 30  ┃
-┗━━━━━━━━━┻━━━━━━━━━━━━━┻━━━━━┛
+┏━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━┳━━━━━┓
+┃ name          ┃ department  ┃ age ┃
+┣━━━━━━━━━━━━━━━╋━━━━━━━━━━━━━╋━━━━━┫
+┃ Eve Brown     ┃ Design      ┃ 26  ┃
+┃ Alice Johnson ┃ Engineering ┃ 28  ┃
+┃ Carol Davis   ┃ Engineering ┃ 29  ┃
+┃ Frank Miller  ┃ Engineering ┃ 38  ┃
+┃ Grace Lee     ┃ Marketing   ┃ 31  ┃
+┃ Bob Smith     ┃ Marketing   ┃ 34  ┃
+┃ David Wilson  ┃ Sales       ┃ 42  ┃
+┃ Henry Taylor  ┃ Sales       ┃ 45  ┃
+┗━━━━━━━━━━━━━━━┻━━━━━━━━━━━━━┻━━━━━┛
 ```
 
 ### CSV and HTML output
@@ -280,7 +271,7 @@ Output:
 
 Filter rows using the `--where` flag with condition expressions:
 
-- `--where 'name=John'` - equality comparison
+- `--where 'name=John'` - equality and inequality (`=`, `!=`)
 - `--where 'age>25'` - numeric comparison (`>`, `>=`, `<`, `<=`)
 - `--where 'active=true'` - boolean comparison
 - `--where 'name~pattern'` - string contains (`~` for contains, `!~` for not contains)
@@ -291,28 +282,30 @@ Multiple `--where` flags are combined using AND logic. This works with flattened
 Example:
 
 ```bash
-tablo -f employees.json --where 'department=Engineering' --where 'salary>75000' --select 'name,salary'
+tablo -f demo/data/users.json --where 'department=Engineering' --where 'salary>75000' --select 'name,salary'
 ```
 
 Output:
 
 ```
-┏━━━━━━━━━┳━━━━━━━━┓
-┃ name    ┃ salary ┃
-┣━━━━━━━━━╋━━━━━━━━┫
-┃ Bob     ┃ 85000  ┃
-┃ Charlie ┃ 80000  ┃
-┃ Frank   ┃ 90000  ┃
-┗━━━━━━━━━┻━━━━━━━━┛
+┏━━━━━━━━━━━━━━┳━━━━━━━━┓
+┃ name         ┃ salary ┃
+┣━━━━━━━━━━━━━━╋━━━━━━━━┫
+┃ Carol Davis  ┃ 80000  ┃
+┃ Frank Miller ┃ 85000  ┃
+┗━━━━━━━━━━━━━━┻━━━━━━━━┛
 ```
 
-### Formatting options (booleans, precision, null)
+### Formatting and output options
 
 You can customize formatting when rendering rows:
 
-- `--bool-str 'Y:N'` to render booleans as custom strings.
-- `--precision 2` to format floats with 2 decimal places.
-- `--null-str null` to display missing values as the literal `null`.
+- `--bool-str 'Y:N'` to render booleans as custom strings (default: `true:false`).
+- `--precision 2` to format floats with 2 decimal places (default: `-1`, no change).
+- `--null-str N/A` to customize missing/null values (default: `null`).
+- `--no-header` to omit the header row; `--header-case original|upper|lower|title` to transform header casing.
+- `--max-col-width N` (`0` = no limit), `--wrap off|word|char`, and `--truncate-suffix STR` (default: `…`) to control cell width and wrapping.
+- `--output FILE` (`-o`) to write output to a file instead of stdout; `--quiet` to suppress error output on stderr.
 
 Example:
 
@@ -336,6 +329,7 @@ Output:
 - `--dive` enables flattening of nested objects and arrays of objects.
   - `--dive-path k1 --dive-path k2` dives only into the listed top-level keys.
 - `--max-depth N` limits flattening depth (`-1` = unlimited).
+- `--flatten-simple-arrays` joins non-object arrays into comma-separated strings.
 
 ## Output styles
 
@@ -348,15 +342,15 @@ Choose a table style with `--style`:
 
 Use dotted path expressions with glob support for each segment (`*` and `?`). Examples:
 
-- Include: `--select 'user.*.name,meta.id'`
+- Include: `--select 'user.*.name,meta.id'` (or load one pattern per line via `--select-file FILE`)
 - Exclude: `--exclude 'debug.*'`
 - Strict mode: `--strict-select` fails if any selected path is missing.
 
 ## Versioning & Releases
 
 - Stable releases are tagged with semantic versions: `vMAJOR.MINOR.PATCH`.
-- Binaries built from an exact tag report that tag (e.g., `v0.4.0`).
-- Non-tag builds report a development identifier: `dev-<short-hash>`.
+- Binaries built from an exact tag report that tag (e.g., `v0.5.0`).
+- Non-tag builds report a development identifier: `dev-<short-hash>` (or `dev` without git info).
 - A `-dirty` suffix is appended if there are uncommitted changes.
 
 To create a new release:
@@ -365,7 +359,7 @@ To create a new release:
 # ensure clean working tree and tests pass
 make ci
 # choose the next version and create a tag
-make TAG=v0.5.0 tag
+make TAG=vX.Y.Z tag
 # build multi-platform artifacts (automatically detects version from tag)
 make release
 ```
