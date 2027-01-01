@@ -2,6 +2,7 @@ package flatten
 
 import (
 	"encoding/json"
+	"fmt"
 	"sort"
 	"strconv"
 	"strings"
@@ -164,7 +165,12 @@ func maybeStringify(v any, o Options) any {
 }
 
 func stringify(v any) string {
-	b, _ := json.Marshal(v)
+	b, err := json.Marshal(v)
+	if err != nil {
+		// YAML values like .nan/.inf cannot be marshalled to JSON; fall back
+		// to fmt.Sprint instead of erasing the whole value.
+		return fmt.Sprint(v)
+	}
 	return string(b)
 }
 

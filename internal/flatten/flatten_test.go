@@ -2,6 +2,7 @@ package flatten
 
 import (
 	"encoding/json"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -349,5 +350,39 @@ func TestFlatten_EmptyNestedObject(t *testing.T) {
 	out2 := FlattenObject(map[string]any{"meta": map[string]any{}}, opts)
 	if got := out2["meta"]; got != "{}" {
 		t.Fatalf("expected meta to be kept as \"{}\", got %v", got)
+	}
+}
+
+// Regression: stringify must not erase maps/arrays holding values that
+// encoding/json cannot marshal (YAML .nan/.inf), it should fall back to
+// fmt.Sprint instead.
+func TestStringifyNonJSONValues(t *testing.T) {
+	inner := map[string]any{"ratio": math.NaN()}
+	got := stringify(inner)
+	if got == "" {
+		t.Fatal("stringify erased a map containing NaN")
+	}
+	if !strings.Contains(got, "NaN") {
+		t.Fatalf("expected NaN in output, got %q", got)
+	}
+
+	gotInf := stringify([]any{math.Inf(1)})
+	if gotInf == "" {
+		t.Fatal("stringify erased an array containing +Inf")
+	}
+	if !strings.Contains(gotInf, "+Inf") {
+		t.Fatalf("expected +Inf in output, got %q", gotInf)
+	}
+}
+
+// Regression: disabling flatten renders .nan values instead of dropping them.
+func TestFlatten_DisabledWithNaN(t *testing.T) {
+	out := FlattenObject(map[string]any{"data": map[string]any{"ratio": math.NaN()}}, Options{})
+	v, ok := out["data"].(string)
+	if !ok || v == "" {
+		t.Fatalf("expected non-empty stringified data, got %v", out["data"])
+	}
+	if !strings.Contains(v, "NaN") {
+		t.Fatalf("expected NaN to survive stringify, got %q", v)
 	}
 }
