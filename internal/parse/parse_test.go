@@ -678,3 +678,25 @@ func TestDetect_CSVSniffEdgeCases(t *testing.T) {
 		t.Fatalf("explicit CSV parse should work, got %v", err)
 	}
 }
+
+// Regression: leading-comment scanning must find JSON after mixed comment
+// styles and bail on unterminated block comments.
+func TestFirstByteAfterComments(t *testing.T) {
+	cases := []struct {
+		data []byte
+		want byte
+	}{
+		{[]byte("// c\n{\"a\":1}"), '{'},
+		{[]byte("/* multi\nline */ [1]"), '['},
+		{[]byte("// a\n/* b */\n // c\n {"), '{'},
+		{[]byte("// only comment\n"), 0},
+		{[]byte("/* unterminated"), 0},
+		{[]byte("// c\nnotjson"), 'n'},
+	}
+	for i, tc := range cases {
+		got := firstByteAfterComments(tc.data)
+		if got != tc.want {
+			t.Errorf("case %d: got %q, want %q", i, got, tc.want)
+		}
+	}
+}

@@ -77,10 +77,9 @@ func (d Detector) Detect(data []byte) Format {
 	}
 	// Check for JSON with leading comments
 	if len(trim) > 0 && (trim[0] == '/' && len(trim) > 1 && (trim[1] == '/' || trim[1] == '*')) {
-		// Strip comments and check if JSON follows
-		cleanJSON := jsonc.ToJSON(data)
-		cleanTrim := bytes.TrimLeft(cleanJSON, " \t\r\n")
-		if len(cleanTrim) > 0 && (cleanTrim[0] == '{' || cleanTrim[0] == '[') {
+		// Scan past the comments and check if JSON follows; this avoids a
+		// full jsonc.ToJSON pass that parseJSON will do anyway.
+		if first := firstByteAfterComments(trim); first == '{' || first == '[' {
 			return JSON
 		}
 	}
@@ -96,6 +95,32 @@ func (d Detector) Detect(data []byte) Format {
 
 type ParseOptions struct {
 	CSVNoHeader bool
+}
+
+// firstByteAfterComments skips whitespace, // line comments and /* */ block
+// comments, returning the first byte of real content (0 if there is none).
+func firstByteAfterComments(data []byte) byte {
+	i := 0
+	for i < len(data) {
+		c := data[i]
+		switch {
+		case c == ' ' || c == '\t' || c == '\r' || c == '\n':
+			i++
+		case c == '/' && i+1 < len(data) && data[i+1] == '/':
+			for i < len(data) && data[i] != '\n' {
+				i++
+			}
+		case c == '/' && i+1 < len(data) && data[i+1] == '*':
+			end := bytes.Index(data[i+2:], []byte("*/"))
+			if end == -1 {
+				return 0 // unterminated block comment
+			}
+			i += 2 + end + 2
+		default:
+			return c
+		}
+	}
+	return 0
 }
 
 func Parse(data []byte, f Format, opts ParseOptions) (any, error) {
