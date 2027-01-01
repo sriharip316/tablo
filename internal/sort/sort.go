@@ -3,6 +3,7 @@ package sort
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -106,6 +107,27 @@ func (s *Sorter) compare(a, b flatten.FlatKV) bool {
 	return false
 }
 
+// Value kinds ranked so mixed-type columns sort deterministically:
+// nil < number < string < bool.
+const (
+	kindNumber = iota + 1
+	kindString
+	kindBool
+)
+
+// valueKind classifies a non-nil value into its sort kind.
+func valueKind(v any) int {
+	switch v.(type) {
+	case bool:
+		return kindBool
+	case float64, float32, int, int8, int16, int32, int64,
+		uint, uint8, uint16, uint32, uint64, json.Number:
+		return kindNumber
+	default:
+		return kindString
+	}
+}
+
 // compareValues compares two values and returns:
 // -1 if a < b
 //
@@ -123,10 +145,23 @@ func compareValues(a, b any) int {
 		return 1
 	}
 
-	// Check if both values are of the same comparable type
-	// Numbers
-	if numA, okA := toNumber(a); okA {
-		if numB, okB := toNumber(b); okB {
+	// Different kinds order by their kind rank; strings are never
+	// re-interpreted as numbers or booleans here, which keeps the
+	// comparator transitive under sort.SliceStable.
+	kindA, kindB := valueKind(a), valueKind(b)
+	if kindA != kindB {
+		if kindA < kindB {
+			return -1
+		}
+		return 1
+	}
+
+	// Same kind: compare within the kind
+	switch kindA {
+	case kindNumber:
+		numA, okA := toNumber(a)
+		numB, okB := toNumber(b)
+		if okA && okB {
 			if numA < numB {
 				return -1
 			} else if numA > numB {
@@ -134,11 +169,10 @@ func compareValues(a, b any) int {
 			}
 			return 0
 		}
-	}
-
-	// Booleans
-	if boolA, okA := toBool(a); okA {
-		if boolB, okB := toBool(b); okB {
+	case kindBool:
+		boolA, okA := toBool(a)
+		boolB, okB := toBool(b)
+		if okA && okB {
 			if !boolA && boolB {
 				return -1
 			} else if boolA && !boolB {
@@ -148,7 +182,7 @@ func compareValues(a, b any) int {
 		}
 	}
 
-	// For mixed types or when both are strings, use string comparison
+	// Strings, and non-convertible values within a kind
 	strA := toString(a)
 	strB := toString(b)
 
@@ -160,13 +194,21 @@ func compareValues(a, b any) int {
 	return 0
 }
 
-// toNumber attempts to convert a value to a float64
+// toNumber attempts to convert a value to a float64. NaN is rejected because
+// it compares unequal to every number, which would break sort transitivity.
 func toNumber(v any) (float64, bool) {
 	switch val := v.(type) {
 	case float64:
+		if math.IsNaN(val) {
+			return 0, false
+		}
 		return val, true
 	case float32:
-		return float64(val), true
+		f := float64(val)
+		if math.IsNaN(f) {
+			return 0, false
+		}
+		return f, true
 	case int:
 		return float64(val), true
 	case int8:
@@ -188,11 +230,11 @@ func toNumber(v any) (float64, bool) {
 	case uint64:
 		return float64(val), true
 	case json.Number:
-		if f, err := val.Float64(); err == nil {
+		if f, err := val.Float64(); err == nil && !math.IsNaN(f) {
 			return f, true
 		}
 	case string:
-		if f, err := strconv.ParseFloat(val, 64); err == nil {
+		if f, err := strconv.ParseFloat(val, 64); err == nil && !math.IsNaN(f) {
 			return f, true
 		}
 	}

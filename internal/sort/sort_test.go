@@ -2,6 +2,7 @@ package sort
 
 import (
 	"encoding/json"
+	"math"
 	"reflect"
 	"testing"
 
@@ -427,10 +428,10 @@ func TestCompareValues(t *testing.T) {
 		{"string greater", "zebra", "apple", 1},
 		{"string case", "Apple", "apple", -1},
 
-		// Mixed type comparisons (fall back to string)
+		// Mixed type comparisons (ordered by kind rank: nil < number < string < bool)
 		{"number vs string", 42, "hello", -1},
 		{"bool vs string", true, "false", 1},
-		{"string number vs number", "10", 5, 1}, // "10" as string vs 5 as number -> 10.0 > 5.0
+		{"string number vs number", "10", 5, 1}, // string kind ranks after number kind, no numeric coercion
 	}
 
 	for _, tt := range tests {
@@ -541,5 +542,62 @@ func TestToString(t *testing.T) {
 				t.Errorf("toString(%v) = %v, want %v", tt.input, result, tt.expected)
 			}
 		})
+	}
+}
+
+// Regression: the comparator must be transitive for mixed values so
+// sort.SliceStable cannot produce input-order-dependent output.
+func TestCompareValues_Transitive(t *testing.T) {
+	values := []any{2, "10", "1a", "hello", 5.5, true, false, nil, math.NaN()}
+	for _, a := range values {
+		for _, b := range values {
+			ab := compareValues(a, b)
+			if ab < -1 || ab > 1 {
+				t.Fatalf("compareValues(%v, %v) out of range: %d", a, b, ab)
+			}
+			ba := compareValues(b, a)
+			if (ab < 0 && ba <= 0) || (ab > 0 && ba >= 0) || (ab == 0 && ba != 0) {
+				t.Fatalf("inconsistent order for %v vs %v: %d and %d", a, b, ab, ba)
+			}
+		}
+	}
+
+	// All ordered triples must satisfy transitivity
+	for _, a := range values {
+		for _, b := range values {
+			for _, c := range values {
+				if compareValues(a, b) < 0 && compareValues(b, c) < 0 && compareValues(a, c) >= 0 {
+					t.Fatalf("transitivity violated: %v < %v < %v but %v >= %v", a, b, c, a, c)
+				}
+			}
+		}
+	}
+}
+
+// Regression: NaN must not compare equal to every number.
+func TestToNumber_RejectsNaN(t *testing.T) {
+	for _, in := range []any{math.NaN(), "NaN", json.Number("NaN")} {
+		if _, ok := toNumber(in); ok {
+			t.Errorf("toNumber(%v) should reject NaN", in)
+		}
+	}
+}
+
+// Regression: sorting a mixed number/string column must be deterministic
+// regardless of input order.
+func TestSorter_SortMixedKindsDeterministic(t *testing.T) {
+	forward := []flatten.FlatKV{
+		{"v": 2}, {"v": "10"}, {"v": "1a"},
+	}
+	reversed := []flatten.FlatKV{
+		{"v": "1a"}, {"v": "10"}, {"v": 2},
+	}
+	sorter := New(Options{Columns: []string{"v"}})
+	outF := sorter.Sort(forward)
+	outR := sorter.Sort(reversed)
+	for i := range outF {
+		if outF[i]["v"] != outR[i]["v"] {
+			t.Fatalf("input order changed result: %v vs %v", outF, outR)
+		}
 	}
 }
