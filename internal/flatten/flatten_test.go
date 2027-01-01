@@ -332,3 +332,22 @@ func TestMaybeStringify(t *testing.T) {
 		})
 	}
 }
+
+// Regression: empty nested objects must survive flattening instead of
+// vanishing (empty arrays were already kept as "[]").
+func TestFlatten_EmptyNestedObject(t *testing.T) {
+	opts := Options{Enabled: true, MaxDepth: -1}
+	out := FlattenObject(map[string]any{"name": "test", "meta": map[string]any{}}, opts)
+	if got := out["meta"]; got != "{}" {
+		t.Fatalf("expected meta to be kept as \"{}\", got %v", got)
+	}
+	if _, ok := out["name"]; !ok {
+		t.Fatalf("expected name key to survive, got %v", out)
+	}
+
+	// object that is empty at the top level
+	out2 := FlattenObject(map[string]any{"meta": map[string]any{}}, opts)
+	if got := out2["meta"]; got != "{}" {
+		t.Fatalf("expected meta to be kept as \"{}\", got %v", got)
+	}
+}

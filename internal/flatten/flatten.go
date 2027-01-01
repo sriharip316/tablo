@@ -49,6 +49,15 @@ func FlattenObject(obj any, o Options) FlatKV {
 		}
 		switch vv := v.(type) {
 		case map[string]any:
+			if len(vv) == 0 {
+				// keep empty objects visible, like empty arrays ("[]")
+				pKey := prefix
+				if pKey == "" {
+					pKey = "VALUE"
+				}
+				out[pKey] = "{}"
+				return
+			}
 			for k, val := range vv {
 				p := k
 				if prefix != "" {
