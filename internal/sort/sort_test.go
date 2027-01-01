@@ -463,7 +463,7 @@ func TestToNumber(t *testing.T) {
 		{"uint64", uint64(42), 42.0, true},
 		{"float64", 3.14, 3.14, true},
 		{"float32", float32(2.5), 2.5, true},
-		{"string number", "123.45", 123.45, true},
+		{"string number", "123.45", 0, false}, // strings never convert; kind-based sorting handles them
 		{"string invalid", "hello", 0, false},
 		{"json.Number valid", json.Number("123.45"), 123.45, true},
 		{"json.Number invalid", json.Number("invalid"), 0, false},
@@ -493,16 +493,7 @@ func TestToBool(t *testing.T) {
 	}{
 		{"bool true", true, true, true},
 		{"bool false", false, false, true},
-		{"string true", "true", true, true},
-		{"string True", "True", true, true},
-		{"string t", "t", true, true},
-		{"string yes", "yes", true, true},
-		{"string 1", "1", true, true},
-		{"string false", "false", false, true},
-		{"string False", "False", false, true},
-		{"string f", "f", false, true},
-		{"string no", "no", false, true},
-		{"string 0", "0", false, true},
+		{"string true", "true", false, false}, // strings never convert; kind-based sorting handles them
 		{"string invalid", "hello", false, false},
 		{"int", 42, false, false},
 		{"nil", nil, false, false},

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/sriharip316/tablo/internal/flatten"
@@ -268,26 +267,15 @@ func toNumber(v any) (float64, bool) {
 		if f, err := val.Float64(); err == nil && !math.IsNaN(f) {
 			return f, true
 		}
-	case string:
-		if f, err := strconv.ParseFloat(val, 64); err == nil && !math.IsNaN(f) {
-			return f, true
-		}
 	}
 	return 0, false
 }
 
-// toBool attempts to convert a value to a boolean
+// toBool converts a boolean value; ok is false for anything else. Strings are
+// never re-interpreted as booleans here, which keeps sorting transitive.
 func toBool(v any) (bool, bool) {
-	switch val := v.(type) {
-	case bool:
-		return val, true
-	case string:
-		switch strings.ToLower(val) {
-		case "true", "t", "yes", "y", "1":
-			return true, true
-		case "false", "f", "no", "n", "0":
-			return false, true
-		}
+	if b, ok := v.(bool); ok {
+		return b, true
 	}
 	return false, false
 }

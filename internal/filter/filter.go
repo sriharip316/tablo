@@ -368,8 +368,6 @@ func (f *Filter) isNumericString(s string) bool {
 	return err == nil
 }
 
-// toFloat64 converts numeric values to float64. ok is false when the value is
-// not numeric or is NaN (NaN is never comparable).
 // compareExactIntegers compares rowValue against condStr exactly when both
 // are integers, avoiding float64 precision loss on 64-bit IDs. ok is false
 // when either side is not an integer.
