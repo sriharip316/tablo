@@ -601,3 +601,17 @@ func TestSorter_SortMixedKindsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// Regression: distinct 64-bit IDs must not tie when sorting.
+func TestSorter_ExactInt64Order(t *testing.T) {
+	rows := []flatten.FlatKV{
+		{"id": json.Number("9007199254740993")},
+		{"id": json.Number("9007199254740992")},
+	}
+	sorter := New(Options{Columns: []string{"id"}})
+	out := sorter.Sort(rows)
+	first := out[0]["id"].(json.Number).String()
+	if first != "9007199254740992" {
+		t.Fatalf("expected 9007199254740992 first, got %s", first)
+	}
+}

@@ -159,6 +159,10 @@ func compareValues(a, b any) int {
 	// Same kind: compare within the kind
 	switch kindA {
 	case kindNumber:
+		// Exact integer comparison avoids 64-bit precision loss
+		if c, ok := compareIntegers(a, b); ok {
+			return c
+		}
 		numA, okA := toNumber(a)
 		numB, okB := toNumber(b)
 		if okA && okB {
@@ -192,6 +196,100 @@ func compareValues(a, b any) int {
 		return 1
 	}
 	return 0
+}
+
+// compareIntegers compares two integer values exactly (64-bit safe), so
+// distinct large IDs don't tie through float64 rounding. ok is false when
+// either side is not an integer.
+func compareIntegers(a, b any) (int, bool) {
+	ai, aIsInt := asInt64(a)
+	au, aIsUint := asUint64(a)
+	bi, bIsInt := asInt64(b)
+	bu, bIsUint := asUint64(b)
+	if (!aIsInt && !aIsUint) || (!bIsInt && !bIsUint) {
+		return 0, false
+	}
+	switch {
+	case aIsInt && bIsInt:
+		return compareInt64(ai, bi), true
+	case aIsUint && bIsUint:
+		return compareUint64(au, bu), true
+	case aIsInt && bIsUint:
+		if bu > math.MaxInt64 {
+			return -1, true
+		}
+		return compareInt64(ai, int64(bu)), true
+	default: // aIsUint && bIsInt
+		if au > math.MaxInt64 {
+			return 1, true
+		}
+		return compareInt64(int64(au), bi), true
+	}
+}
+
+func compareInt64(a, b int64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+func compareUint64(a, b uint64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+// asInt64 converts integer-typed values (including integer json.Number) to
+// int64; ok is false for floats, strings and out-of-range numbers.
+func asInt64(v any) (int64, bool) {
+	switch n := v.(type) {
+	case int:
+		return int64(n), true
+	case int8:
+		return int64(n), true
+	case int16:
+		return int64(n), true
+	case int32:
+		return int64(n), true
+	case int64:
+		return n, true
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// asUint64 converts unsigned integer-typed values (including json.Number) to
+// uint64; ok is false for signed values, floats and strings.
+func asUint64(v any) (uint64, bool) {
+	switch n := v.(type) {
+	case uint:
+		return uint64(n), true
+	case uint8:
+		return uint64(n), true
+	case uint16:
+		return uint64(n), true
+	case uint32:
+		return uint64(n), true
+	case uint64:
+		return n, true
+	case json.Number:
+		// json.Number has no Uint64 method; parse the literal instead
+		if u, err := strconv.ParseUint(n.String(), 10, 64); err == nil {
+			return u, true
+		}
+	}
+	return 0, false
 }
 
 // toNumber attempts to convert a value to a float64. NaN is rejected because

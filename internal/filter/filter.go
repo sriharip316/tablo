@@ -300,6 +300,12 @@ func (f *Filter) numericComparison(rowValue any, condStr string) (int, bool) {
 		return 0, false
 	}
 
+	// Exact integer comparison when both sides are integers, so 64-bit IDs
+	// don't lose precision through float64.
+	if c, ok := compareExactIntegers(rowValue, condStr); ok {
+		return c, true
+	}
+
 	rowNum, ok := f.toFloat64(rowValue)
 	if !ok {
 		return 0, false
@@ -352,6 +358,103 @@ func (f *Filter) isNumeric(value any) bool {
 func (f *Filter) isNumericString(s string) bool {
 	_, err := strconv.ParseFloat(s, 64)
 	return err == nil
+}
+
+// toFloat64 converts numeric values to float64. ok is false when the value is
+// not numeric or is NaN (NaN is never comparable).
+// compareExactIntegers compares rowValue against condStr exactly when both
+// are integers, avoiding float64 precision loss on 64-bit IDs. ok is false
+// when either side is not an integer.
+func compareExactIntegers(rowValue any, condStr string) (int, bool) {
+	ri, rowIsInt := asInt64(rowValue)
+	ru, rowIsUint := asUint64(rowValue)
+	if !rowIsInt && !rowIsUint {
+		return 0, false
+	}
+	if ci, err := strconv.ParseInt(condStr, 10, 64); err == nil {
+		if rowIsInt {
+			return compareInt64(ri, ci), true
+		}
+		if ci < 0 {
+			return 1, true // row is unsigned, condition negative
+		}
+		return compareUint64(ru, uint64(ci)), true
+	}
+	if cu, err := strconv.ParseUint(condStr, 10, 64); err == nil {
+		if rowIsUint {
+			return compareUint64(ru, cu), true
+		}
+		if cu > math.MaxInt64 {
+			return -1, true // row is signed, condition above int64 range
+		}
+		return compareInt64(ri, int64(cu)), true
+	}
+	return 0, false
+}
+
+func compareInt64(a, b int64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+func compareUint64(a, b uint64) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
+}
+
+// asInt64 converts integer-typed values (including integer json.Number) to
+// int64; ok is false for floats, strings and out-of-range numbers.
+func asInt64(v any) (int64, bool) {
+	switch n := v.(type) {
+	case int:
+		return int64(n), true
+	case int8:
+		return int64(n), true
+	case int16:
+		return int64(n), true
+	case int32:
+		return int64(n), true
+	case int64:
+		return n, true
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// asUint64 converts unsigned integer-typed values (including json.Number) to
+// uint64; ok is false for signed values, floats and strings.
+func asUint64(v any) (uint64, bool) {
+	switch n := v.(type) {
+	case uint:
+		return uint64(n), true
+	case uint8:
+		return uint64(n), true
+	case uint16:
+		return uint64(n), true
+	case uint32:
+		return uint64(n), true
+	case uint64:
+		return n, true
+	case json.Number:
+		// json.Number has no Uint64 method; parse the literal instead
+		if u, err := strconv.ParseUint(n.String(), 10, 64); err == nil {
+			return u, true
+		}
+	}
+	return 0, false
 }
 
 // toFloat64 converts numeric values to float64. ok is false when the value is

@@ -759,3 +759,30 @@ func TestFilter_NumericStringRowValuesStillCompare(t *testing.T) {
 		t.Errorf("got %v, want %v", gotNames, want)
 	}
 }
+
+// Regression: 64-bit integers must compare exactly in numeric equality
+// instead of tying through float64 rounding.
+func TestFilter_ExactInt64Equality(t *testing.T) {
+	rows := []flatten.FlatKV{
+		{"name": "a", "id": json.Number("9007199254740993")},
+		{"name": "b", "id": json.Number("9007199254740992")},
+	}
+
+	conds, err := ParseConditions([]string{"id=9007199254740993"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res := NewFilter(conds).Apply(rows)
+	if len(res) != 1 || res[0]["name"] != "a" {
+		t.Fatalf("expected only row a to match, got %d rows", len(res))
+	}
+
+	conds, err = ParseConditions([]string{"id=9007199254740992"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res = NewFilter(conds).Apply(rows)
+	if len(res) != 1 || res[0]["name"] != "b" {
+		t.Fatalf("expected only row b to match, got %d rows", len(res))
+	}
+}
