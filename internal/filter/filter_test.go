@@ -786,3 +786,38 @@ func TestFilter_ExactInt64Equality(t *testing.T) {
 		t.Fatalf("expected only row b to match, got %d rows", len(res))
 	}
 }
+
+// Regression: explicit null and a missing key must agree under =~ / !=~.
+func TestFilter_NullAndMissingAgreeOnRegexOps(t *testing.T) {
+	rows := []flatten.FlatKV{
+		{"name": "absent", "other": 1},    // email missing entirely
+		{"name": "present", "email": nil}, // email explicitly null
+		{"name": "real", "email": "x@example.com"},
+	}
+
+	conds, err := ParseConditions([]string{"email!=~.*"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res := NewFilter(conds).Apply(rows)
+	var names []string
+	for _, r := range res {
+		names = append(names, r["name"].(string))
+	}
+	if want := []string{"absent", "present"}; !slicesEqual(names, want) {
+		t.Errorf("!=~ matched %v, want %v", names, want)
+	}
+
+	conds, err = ParseConditions([]string{"email=~.*"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res = NewFilter(conds).Apply(rows)
+	names = nil
+	for _, r := range res {
+		names = append(names, r["name"].(string))
+	}
+	if want := []string{"real"}; !slicesEqual(names, want) {
+		t.Errorf("=~ matched %v, want %v", names, want)
+	}
+}

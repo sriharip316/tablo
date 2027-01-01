@@ -208,6 +208,12 @@ func (f *Filter) matchesCondition(row flatten.FlatKV, condition Condition) bool 
 		}
 	}
 
+	// Treat an explicit null like a missing key for regex match operators, so
+	// "email": null and an absent email agree under =~ / !=~
+	if value == nil && (condition.Operator == OpMatch || condition.Operator == OpNotMatch) {
+		return condition.Operator == OpNotMatch
+	}
+
 	return f.compareValues(value, condition)
 }
 
