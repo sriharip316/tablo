@@ -222,8 +222,6 @@ func (f *Filter) matchesCondition(row flatten.FlatKV, condition Condition) bool 
 
 // compareValues compares a row value against a condition
 func (f *Filter) compareValues(rowValue any, condition Condition) bool {
-	// Convert row value to string for comparison
-	rowStr := f.valueToString(rowValue)
 	condStr := condition.Value
 
 	switch condition.Operator {
@@ -248,13 +246,13 @@ func (f *Filter) compareValues(rowValue any, condition Condition) bool {
 			return c <= 0
 		}
 	case OpContains:
-		return strings.Contains(rowStr, condStr)
+		return strings.Contains(f.valueToString(rowValue), condStr)
 	case OpNotContains:
-		return !strings.Contains(rowStr, condStr)
+		return !strings.Contains(f.valueToString(rowValue), condStr)
 	case OpMatch:
-		return condition.regex != nil && condition.regex.MatchString(rowStr)
+		return condition.regex != nil && condition.regex.MatchString(f.valueToString(rowValue))
 	case OpNotMatch:
-		return condition.regex != nil && !condition.regex.MatchString(rowStr)
+		return condition.regex != nil && !condition.regex.MatchString(f.valueToString(rowValue))
 	default:
 		return false
 	}
