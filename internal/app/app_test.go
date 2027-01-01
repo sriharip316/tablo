@@ -272,30 +272,6 @@ func TestHelperFunctions(t *testing.T) {
 		}
 	}
 
-	// Test joinStrings
-	joined := joinStrings([]string{"a", "b", "c"}, ", ")
-	if joined != "a, b, c" {
-		t.Errorf("joinStrings: got %s, want 'a, b, c'", joined)
-	}
-
-	joined = joinStrings([]string{}, ", ")
-	if joined != "" {
-		t.Errorf("joinStrings empty slice: got %s, want ''", joined)
-	}
-
-	// Test trimSpace
-	trimmed := trimSpace("  hello world  ")
-	if trimmed != "hello world" {
-		t.Errorf("trimSpace: got '%s', want 'hello world'", trimmed)
-	}
-
-	// Test endsWithNewline
-	if !endsWithNewline("test\n") {
-		t.Error("endsWithNewline: expected true for string ending with newline")
-	}
-	if endsWithNewline("test") {
-		t.Error("endsWithNewline: expected false for string not ending with newline")
-	}
 }
 
 func TestApplication_WriteOutput(t *testing.T) {
@@ -328,46 +304,6 @@ func TestConfig_Defaults(t *testing.T) {
 	app := New(config, strings.NewReader(`{"test": true}`))
 	if app == nil {
 		t.Fatal("expected non-nil application")
-	}
-}
-
-func TestSplitString(t *testing.T) {
-	// Test edge cases for splitString helper
-	result := splitString("", ",")
-	if result != nil {
-		t.Errorf("splitString empty string: got %v, want nil", result)
-	}
-
-	result = splitString("single", ",")
-	if len(result) != 1 || result[0] != "single" {
-		t.Errorf("splitString single item: got %v, want [single]", result)
-	}
-
-	result = splitString("a,,b", ",")
-	if len(result) != 3 || result[1] != "" {
-		t.Errorf("splitString with empty: got %v, want [a  b]", result)
-	}
-}
-
-func TestIsSpace(t *testing.T) {
-	testCases := []struct {
-		char     byte
-		expected bool
-	}{
-		{' ', true},
-		{'\t', true},
-		{'\n', true},
-		{'\r', true},
-		{'a', false},
-		{'1', false},
-		{'!', false},
-	}
-
-	for _, tc := range testCases {
-		result := isSpace(tc.char)
-		if result != tc.expected {
-			t.Errorf("isSpace(%q): got %v, want %v", tc.char, result, tc.expected)
-		}
 	}
 }
 
@@ -740,18 +676,6 @@ func TestWriteOutput_ToFile_AppendsNewline(t *testing.T) {
 	}
 	if string(b) != "hello\n" {
 		t.Fatalf("unexpected file content: %q", string(b))
-	}
-}
-
-func TestSplitLines(t *testing.T) {
-	// empty
-	if res := splitLines(""); res != nil {
-		t.Fatalf("expected nil for empty, got %v", res)
-	}
-	// multi-line
-	res := splitLines("a\nb\nc")
-	if len(res) != 3 || res[0] != "a" || res[2] != "c" {
-		t.Fatalf("unexpected split result: %v", res)
 	}
 }
 

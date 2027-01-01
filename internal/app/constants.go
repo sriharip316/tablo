@@ -1,31 +1,5 @@
 package app
 
-// Default values for application configuration
-const (
-	// Input defaults
-	DefaultFormat = "auto"
-
-	// Flattening defaults
-	DefaultMaxDepth = -1 // unlimited
-
-	// Output defaults
-	DefaultStyle          = "heavy"
-	DefaultHeaderCase     = "original"
-	DefaultMaxColWidth    = 0 // no limit
-	DefaultWrapMode       = "off"
-	DefaultTruncateSuffix = "…"
-	DefaultNullStr        = "null"
-	DefaultBoolStr        = "true:false"
-	DefaultPrecision      = -1 // no change
-	DefaultLimit          = 0  // no limit
-
-	// Selection defaults
-	DefaultStrictSelect = false
-
-	// General defaults
-	DefaultQuiet = false
-)
-
 // Style constants
 const (
 	StyleHeavy      = "heavy"
@@ -64,35 +38,9 @@ const (
 	WrapModeChar = "char"
 )
 
-// File extensions
-const (
-	ExtJSON  = ".json"
-	ExtJSONC = ".jsonc"
-	ExtYAML  = ".yaml"
-	ExtYML   = ".yml"
-)
-
-// Special column names
-const (
-	ColumnNameValue = "VALUE"
-	ColumnNameKey   = "KEY"
-	ColumnNameIndex = "INDEX"
-)
-
-// Comment prefixes
-const (
-	CommentPrefix         = "#"
-	JSONLineComment       = "//"
-	JSONBlockCommentStart = "/*"
-	JSONBlockCommentEnd   = "*/"
-)
-
 // Separators and delimiters
 const (
-	PathSeparator    = "."
-	CommaSeparator   = ","
-	ColonSeparator   = ":"
-	NewlineSeparator = "\n"
+	ColonSeparator = ":"
 )
 
 // Validation limits
@@ -106,8 +54,5 @@ const (
 
 // Messages
 const (
-	MsgNoInputAvailable     = "no input available"
-	MsgInvalidFormat        = "invalid format"
-	MsgConflictingInputs    = "conflicting inputs: --input and --file cannot be used together"
-	MsgMissingSelectedPaths = "missing selected paths"
+	MsgConflictingInputs = "conflicting inputs: --input and --file cannot be used together"
 )

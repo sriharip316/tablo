@@ -153,120 +153,8 @@ func TestNewError(t *testing.T) {
 	}
 }
 
-func TestNewUsageError(t *testing.T) {
-	err := NewUsageError("invalid usage")
-
-	if err.Code != ErrCodeUsage {
-		t.Errorf("NewUsageError code: got %v, want %v", err.Code, ErrCodeUsage)
-	}
-	if err.Message != "invalid usage" {
-		t.Errorf("NewUsageError message: got %s, want invalid usage", err.Message)
-	}
-	if err.Cause != nil {
-		t.Errorf("NewUsageError cause: got %v, want nil", err.Cause)
-	}
-}
-
-func TestNewInputError(t *testing.T) {
-	causeErr := errors.New("file not found")
-	err := NewInputError("cannot read file", causeErr)
-
-	if err.Code != ErrCodeInput {
-		t.Errorf("NewInputError code: got %v, want %v", err.Code, ErrCodeInput)
-	}
-	if err.Message != "cannot read file" {
-		t.Errorf("NewInputError message: got %s, want cannot read file", err.Message)
-	}
-	if err.Cause != causeErr {
-		t.Errorf("NewInputError cause: got %v, want %v", err.Cause, causeErr)
-	}
-}
-
-func TestNewParseError(t *testing.T) {
-	causeErr := errors.New("invalid JSON")
-	err := NewParseError("parse failed", causeErr)
-
-	if err.Code != ErrCodeParse {
-		t.Errorf("NewParseError code: got %v, want %v", err.Code, ErrCodeParse)
-	}
-	if err.Message != "parse failed" {
-		t.Errorf("NewParseError message: got %s, want parse failed", err.Message)
-	}
-	if err.Cause != causeErr {
-		t.Errorf("NewParseError cause: got %v, want %v", err.Cause, causeErr)
-	}
-}
-
-func TestNewSelectionError(t *testing.T) {
-	err := NewSelectionError("missing paths")
-
-	if err.Code != ErrCodeSelection {
-		t.Errorf("NewSelectionError code: got %v, want %v", err.Code, ErrCodeSelection)
-	}
-	if err.Message != "missing paths" {
-		t.Errorf("NewSelectionError message: got %s, want missing paths", err.Message)
-	}
-	if err.Cause != nil {
-		t.Errorf("NewSelectionError cause: got %v, want nil", err.Cause)
-	}
-}
-
-func TestIsUsageError(t *testing.T) {
-	usageErr := NewUsageError("test")
-	inputErr := NewInputError("test", nil)
-	regularErr := errors.New("test")
-
-	if !IsUsageError(usageErr) {
-		t.Error("IsUsageError: expected true for usage error")
-	}
-
-	if IsUsageError(inputErr) {
-		t.Error("IsUsageError: expected false for input error")
-	}
-
-	if IsUsageError(regularErr) {
-		t.Error("IsUsageError: expected false for regular error")
-	}
-}
-
-func TestIsInputError(t *testing.T) {
-	inputErr := NewInputError("test", nil)
-	usageErr := NewUsageError("test")
-	regularErr := errors.New("test")
-
-	if !IsInputError(inputErr) {
-		t.Error("IsInputError: expected true for input error")
-	}
-
-	if IsInputError(usageErr) {
-		t.Error("IsInputError: expected false for usage error")
-	}
-
-	if IsInputError(regularErr) {
-		t.Error("IsInputError: expected false for regular error")
-	}
-}
-
-func TestIsParseError(t *testing.T) {
-	parseErr := NewParseError("test", nil)
-	usageErr := NewUsageError("test")
-	regularErr := errors.New("test")
-
-	if !IsParseError(parseErr) {
-		t.Error("IsParseError: expected true for parse error")
-	}
-
-	if IsParseError(usageErr) {
-		t.Error("IsParseError: expected false for usage error")
-	}
-
-	if IsParseError(regularErr) {
-		t.Error("IsParseError: expected false for regular error")
-	}
-}
-
 func TestAsAppError(t *testing.T) {
-	appErr := NewInputError("test", nil)
+	appErr := NewError(ErrCodeInput, "test", nil)
 	regularErr := errors.New("regular")
 
 	// Test with AppError
@@ -304,7 +192,7 @@ func TestAsAppError(t *testing.T) {
 
 func TestAsAppError_WithWrapping(t *testing.T) {
 	// Create a wrapped error
-	appErr := NewInputError("inner", nil)
+	appErr := NewError(ErrCodeInput, "inner", nil)
 	wrappedErr := &wrapperError{err: appErr}
 
 	var target *AppError
@@ -322,10 +210,10 @@ func TestGetExitCode(t *testing.T) {
 		expected int
 	}{
 		{nil, 0},
-		{NewUsageError("test"), 2},
-		{NewInputError("test", nil), 3},
-		{NewParseError("test", nil), 4},
-		{NewSelectionError("test"), 5},
+		{NewError(ErrCodeUsage, "test", nil), 2},
+		{NewError(ErrCodeInput, "test", nil), 3},
+		{NewError(ErrCodeParse, "test", nil), 4},
+		{NewError(ErrCodeSelection, "test", nil), 5},
 		{errors.New("regular error"), 1},
 	}
 

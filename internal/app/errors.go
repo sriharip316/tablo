@@ -101,44 +101,6 @@ func NewError(code ErrorCode, message string, cause error) *AppError {
 	}
 }
 
-// NewUsageError creates a new usage error
-func NewUsageError(message string) *AppError {
-	return NewError(ErrCodeUsage, message, nil)
-}
-
-// NewInputError creates a new input error
-func NewInputError(message string, cause error) *AppError {
-	return NewError(ErrCodeInput, message, cause)
-}
-
-// NewParseError creates a new parse error
-func NewParseError(message string, cause error) *AppError {
-	return NewError(ErrCodeParse, message, cause)
-}
-
-// NewSelectionError creates a new selection error
-func NewSelectionError(message string) *AppError {
-	return NewError(ErrCodeSelection, message, nil)
-}
-
-// IsUsageError checks if an error is a usage error
-func IsUsageError(err error) bool {
-	var appErr *AppError
-	return AsAppError(err, &appErr) && appErr.Code == ErrCodeUsage
-}
-
-// IsInputError checks if an error is an input error
-func IsInputError(err error) bool {
-	var appErr *AppError
-	return AsAppError(err, &appErr) && appErr.Code == ErrCodeInput
-}
-
-// IsParseError checks if an error is a parse error
-func IsParseError(err error) bool {
-	var appErr *AppError
-	return AsAppError(err, &appErr) && appErr.Code == ErrCodeParse
-}
-
 // AsAppError extracts an AppError from an error chain
 func AsAppError(err error, target **AppError) bool {
 	if target == nil {

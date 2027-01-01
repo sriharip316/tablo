@@ -356,7 +356,7 @@ func (app *Application) applySelection(keys []string) ([]string, error) {
 	if app.config.Selection.StrictSelect && len(include) > 0 {
 		missing := selectors.MissingExpressions(keys, include)
 		if len(missing) > 0 {
-			return nil, NewError(ErrCodeSelection, "missing selected paths: "+joinStrings(missing, ", "), nil)
+			return nil, NewError(ErrCodeSelection, "missing selected paths: "+strings.Join(missing, ", "), nil)
 		}
 	}
 
@@ -403,8 +403,8 @@ func (app *Application) readSelectFile() ([]string, error) {
 	}
 
 	var patterns []string
-	for _, line := range splitLines(string(data)) {
-		line = trimSpace(line)
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
 		if line == "" || line[0] == '#' {
 			continue
 		}
@@ -483,7 +483,7 @@ func (app *Application) writeOutput(output string) (err error) {
 		return err
 	}
 
-	if !endsWithNewline(output) {
+	if !strings.HasSuffix(output, "\n") {
 		_, err = io.WriteString(writer, "\n")
 		return err
 	}
@@ -501,34 +501,4 @@ func splitCommaString(s string) []string {
 		}
 	}
 	return result
-}
-
-func splitLines(s string) []string {
-	if s == "" {
-		return nil
-	}
-	return strings.Split(s, "\n")
-}
-
-func splitString(s, sep string) []string {
-	if s == "" {
-		return nil
-	}
-	return strings.Split(s, sep)
-}
-
-func trimSpace(s string) string {
-	return strings.TrimSpace(s)
-}
-
-func isSpace(c byte) bool {
-	return c == ' ' || c == '\t' || c == '\n' || c == '\r'
-}
-
-func joinStrings(strSlice []string, sep string) string {
-	return strings.Join(strSlice, sep)
-}
-
-func endsWithNewline(s string) bool {
-	return len(s) > 0 && s[len(s)-1] == '\n'
 }
