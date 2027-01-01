@@ -236,7 +236,7 @@ func (app *Application) processData(parsed any) (render.Model, error) {
 	default:
 		// Single primitive value, through the same pipeline as primitive
 		// arrays so filter/sort/limit/selection still apply
-		return app.processPrimitiveArray([]any{data})
+		return app.processRows(primitiveRows([]any{data}), false)
 	}
 }
 
@@ -284,54 +284,24 @@ func (app *Application) processObject(obj map[string]any, flattenOpts flatten.Op
 	}, nil
 }
 
-// processPrimitiveArray handles arrays of non-object values (and single
-// scalars) as a synthetic VALUE column, running the same filter, sort,
-// limit, and selection pipeline as object rows so those flags never fail
-// silently.
-func (app *Application) processPrimitiveArray(arr []any) (render.Model, error) {
+// primitiveRows wraps non-object values (or a single scalar) as rows with a
+// synthetic VALUE column so they run the same pipeline as object rows.
+func primitiveRows(arr []any) []flatten.FlatKV {
 	rows := make([]flatten.FlatKV, 0, len(arr))
 	for _, v := range arr {
 		rows = append(rows, flatten.FlatKV{"VALUE": v})
 	}
-
-	filteredRows, err := app.applyRowFiltering(rows)
-	if err != nil {
-		return render.Model{}, err
-	}
-
-	sortedRows := app.applySorting(filteredRows)
-
-	// Apply limit after filtering and sorting
-	if app.config.Output.Limit > 0 && len(sortedRows) > app.config.Output.Limit {
-		sortedRows = sortedRows[:app.config.Output.Limit]
-	}
-
-	// Same pre-filter fallback as processArray: an empty filter result must
-	// not make --strict-select report input columns as missing.
-	headerRows := sortedRows
-	if len(headerRows) == 0 {
-		headerRows = rows
-	}
-	headers := selectors.HeadersUnion(headerRows)
-	filteredHeaders, err := app.applySelection(headers)
-	if err != nil {
-		return render.Model{}, err
-	}
-
-	return render.FromFlatRows(sortedRows, filteredHeaders, app.config.Output.IndexColumn), nil
+	return rows
 }
 
-func (app *Application) processArray(arr []any, flattenOpts flatten.Options) (render.Model, error) {
-	// Check if array contains objects
-	if !parse.ArrayIsObjects(arr) {
-		return app.processPrimitiveArray(arr)
-	}
-
-	// Process array of objects
-	flatRows := flatten.FlattenRows(arr, flattenOpts)
-
+// processRows runs the shared filter → sort → limit → select pipeline over
+// flattened rows. rows are the pre-filter rows, used for the header union
+// when filtering matches nothing so --strict-select still validates against
+// columns that exist in the input. allowSingleKV permits the limit==1
+// single-object vertical layout (object arrays only).
+func (app *Application) processRows(rows []flatten.FlatKV, allowSingleKV bool) (render.Model, error) {
 	// Apply row filtering
-	filteredRows, err := app.applyRowFiltering(flatRows)
+	filteredRows, err := app.applyRowFiltering(rows)
 	if err != nil {
 		return render.Model{}, err
 	}
@@ -346,11 +316,9 @@ func (app *Application) processArray(arr []any, flattenOpts flatten.Options) (re
 
 	// Get union of headers from the rows that will actually be rendered, so
 	// columns that only exist in later (hidden) rows do not leak into output.
-	// When filtering matched nothing, fall back to the pre-filter rows so
-	// --strict-select validates against columns that exist in the input.
 	headerRows := sortedRows
 	if len(headerRows) == 0 {
-		headerRows = flatRows
+		headerRows = rows
 	}
 	headers := selectors.HeadersUnion(headerRows)
 
@@ -373,7 +341,7 @@ func (app *Application) processArray(arr []any, flattenOpts flatten.Options) (re
 	// If limit is 1, treat it as a single object. Stay in row mode when an
 	// index column was requested, since the vertical KEY|VALUE layout has no
 	// place for it.
-	if app.config.Output.Limit == 1 && !app.config.Output.IndexColumn {
+	if allowSingleKV && app.config.Output.Limit == 1 && !app.config.Output.IndexColumn {
 		return render.Model{
 			Mode:    render.ModeObjectKV,
 			KV:      sortedRows[0],
@@ -382,6 +350,16 @@ func (app *Application) processArray(arr []any, flattenOpts flatten.Options) (re
 	}
 
 	return render.FromFlatRows(sortedRows, filteredHeaders, app.config.Output.IndexColumn), nil
+}
+
+func (app *Application) processArray(arr []any, flattenOpts flatten.Options) (render.Model, error) {
+	// Check if array contains objects
+	if !parse.ArrayIsObjects(arr) {
+		return app.processRows(primitiveRows(arr), false)
+	}
+
+	// Process array of objects
+	return app.processRows(flatten.FlattenRows(arr, flattenOpts), true)
 }
 
 func (app *Application) applySelection(keys []string) ([]string, error) {
