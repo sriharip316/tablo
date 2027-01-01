@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"math/big"
 	"sort"
 	"strings"
 
@@ -164,6 +165,11 @@ func compareValues(a, b any) int {
 		if c, ok := compareIntegers(a, b); ok {
 			return c
 		}
+		// Exact integer-vs-float comparison: float64 rounding would tie
+		// integers above 2^53 that are actually distinct
+		if c, ok := compareIntegerFloatExact(a, b); ok {
+			return c
+		}
 		numA, okA := toNumber(a)
 		numB, okB := toNumber(b)
 		if okA && okB {
@@ -226,6 +232,68 @@ func compareIntegers(a, b any) (int, bool) {
 		}
 		return cmp.Compare[int64](int64(au), bi), true
 	}
+}
+
+// compareIntegerFloatExact compares an integer value against a float value
+// exactly via big.Rat, so integers above 2^53 don't tie with nearby floats
+// through float64 rounding. ok is false when the pair is not
+// integer-vs-float or a side has no exact rational form (NaN, ±Inf,
+// unrepresentable literals); those fall back to float comparison.
+func compareIntegerFloatExact(a, b any) (int, bool) {
+	rA, aIsInt := ratFromIntValue(a)
+	rB, bIsInt := ratFromIntValue(b)
+	if aIsInt == bIsInt {
+		return 0, false // both integers (handled above) or both floats
+	}
+	var ratInt, ratFloat *big.Rat
+	if aIsInt {
+		ratInt, ratFloat = rA, ratFromFloatValue(b)
+	} else {
+		ratInt, ratFloat = rB, ratFromFloatValue(a)
+	}
+	if ratFloat == nil {
+		return 0, false
+	}
+	c := ratInt.Cmp(ratFloat)
+	if !aIsInt {
+		c = -c // a is the float side; the comparison was int-vs-float
+	}
+	return c, true
+}
+
+// ratFromIntValue converts an integer-typed value to an exact big.Rat.
+func ratFromIntValue(v any) (*big.Rat, bool) {
+	if i, ok := num.AsInt64(v); ok {
+		return new(big.Rat).SetInt64(i), true
+	}
+	if u, ok := num.AsUint64(v); ok {
+		return new(big.Rat).SetUint64(u), true
+	}
+	return nil, false
+}
+
+// ratFromFloatValue converts a finite float value to its exact big.Rat, or
+// nil when the value is not a float or has no rational form.
+func ratFromFloatValue(v any) *big.Rat {
+	var f float64
+	switch n := v.(type) {
+	case float64:
+		f = n
+	case float32:
+		f = float64(n)
+	case json.Number:
+		parsed, err := n.Float64()
+		if err != nil {
+			return nil
+		}
+		f = parsed
+	default:
+		return nil
+	}
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return nil
+	}
+	return new(big.Rat).SetFloat64(f)
 }
 
 // toNumber attempts to convert a value to a float64. NaN is rejected because

@@ -635,3 +635,32 @@ func TestCompareValues_CrossSignInt64Uint64(t *testing.T) {
 		t.Fatalf("unexpected order: %v", out)
 	}
 }
+
+// Regression: integers above 2^53 must compare exactly against nearby floats
+// instead of tying through float64 rounding (exact big.Rat path).
+func TestCompareValues_ExactIntegerFloat(t *testing.T) {
+	a := json.Number("9223372036854775807") // MaxInt64
+	b := json.Number("9223372036854775806") // MaxInt64 - 1
+	c := float64(9223372036854775808.0)     // 2^63, float64
+
+	if compareValues(b, a) >= 0 {
+		t.Error("expected MaxInt64-1 < MaxInt64")
+	}
+	if compareValues(a, c) >= 0 {
+		t.Error("expected MaxInt64 < 2^63 (float64 rounding used to tie them)")
+	}
+	if compareValues(b, c) >= 0 {
+		t.Error("expected MaxInt64-1 < 2^63")
+	}
+	if compareValues(c, a) <= 0 {
+		t.Error("expected 2^63 > MaxInt64")
+	}
+	// floats still compare among themselves
+	if compareValues(2.5, 5.5) >= 0 || compareValues(5.5, 2.5) <= 0 {
+		t.Error("float-vs-float comparison broken")
+	}
+	// integer-vs-float stays antisymmetric
+	if compareValues(2, 5.5) >= 0 || compareValues(5.5, 2) <= 0 {
+		t.Error("int-vs-float comparison broken")
+	}
+}
