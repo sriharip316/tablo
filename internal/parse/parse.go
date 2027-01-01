@@ -239,6 +239,11 @@ func parseJSONL(data []byte) (any, error) {
 		if err := dec.Decode(&v); err != nil {
 			return nil, err
 		}
+		// Reject anything after the first value on the line (garbage or glued
+		// objects), which Decode would otherwise silently drop.
+		if err := dec.Decode(&struct{}{}); err != io.EOF {
+			return nil, errors.New("invalid JSONL: unexpected data after the first value on a line")
+		}
 		// If the parsed value is an array, flatten it into individual objects
 		if arr, ok := v.([]any); ok {
 			for _, item := range arr {

@@ -700,3 +700,24 @@ func TestFirstByteAfterComments(t *testing.T) {
 		}
 	}
 }
+
+// Regression: trailing garbage or a second value glued onto a JSONL line must
+// fail instead of being silently dropped.
+func TestParse_JSONLRejectsTrailingData(t *testing.T) {
+	cases := []string{
+		`{"id": 1} garbage`,
+		`{"id": 1}{"id": 2}`,
+		`[1] [2]`,
+		`{"a": 1} 42`,
+	}
+	for _, data := range cases {
+		if _, err := Parse([]byte(data), JSONL, ParseOptions{}); err == nil {
+			t.Errorf("Parse(%q) expected error for trailing data on a line, got nil", data)
+		}
+	}
+
+	// clean JSONL lines still parse
+	if _, err := Parse([]byte("{\"a\": 1}\n{\"b\": 2}\n"), JSONL, ParseOptions{}); err != nil {
+		t.Errorf("clean JSONL should parse, got %v", err)
+	}
+}
