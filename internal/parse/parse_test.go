@@ -753,3 +753,20 @@ func TestDetect_JSONLExtensions(t *testing.T) {
 		t.Fatalf("expected [alice bob], got %v", v)
 	}
 }
+
+// Regression: pretty-printed JSON whose second line obviously isn't a JSONL
+// record must route to JSON without depending on the full-buffer checks.
+func TestDetect_PrettyJSONBailsEarly(t *testing.T) {
+	cases := map[string][]byte{
+		"pretty object quote line": []byte("{\n  \"a\": 1,\n  \"b\": 2\n}"),
+		"pretty array bracket end": []byte("[\n  {\"a\": 1}\n]"),
+		"pretty object string val": []byte("{\n  \"text\": \"line2\"\n}"),
+	}
+	for name, data := range cases {
+		t.Run(name, func(t *testing.T) {
+			if got := (Detector{}).Detect(data); got != JSON {
+				t.Fatalf("Detect(%q) = %v, want JSON", data, got)
+			}
+		})
+	}
+}

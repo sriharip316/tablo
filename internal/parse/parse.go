@@ -59,22 +59,23 @@ func (d Detector) Detect(data []byte) Format {
 	// sniff
 	trim := bytes.TrimLeft(data, " \t\r\n")
 	if len(trim) > 0 && (trim[0] == '{' || trim[0] == '[') {
-		// Check if this might be JSONL (multiple lines). Real JSONL is never
-		// valid as a single JSON value, so valid multi-line JSON like
-		// `[\n{"a": 1}]` must route to the JSON parser. json.Valid rejects
-		// comments, so strip them first or multi-line JSONC would look like
-		// JSONL.
-		lines := strings.Split(string(trim), "\n")
-		if len(lines) > 1 && !json.Valid(jsonc.ToJSON(trim)) {
-			allJSON := true
-			for _, line := range lines {
-				line = strings.TrimSpace(line)
-				if line != "" && !strings.HasPrefix(line, "{") && !strings.HasPrefix(line, "[") {
-					allJSON = false
+		// Check if this might be JSONL (multiple lines): every non-empty
+		// line must start with { or [. Scan lazily and bail on the first
+		// line that can't be a JSONL record, so ordinary pretty-printed
+		// JSON pays no full string copy or validation pass.
+		if bytes.Contains(trim, []byte("\n")) {
+			maybeJSONL := true
+			for line := range bytes.SplitSeq(trim, []byte("\n")) {
+				line = bytes.TrimSpace(line)
+				if len(line) > 0 && line[0] != '{' && line[0] != '[' {
+					maybeJSONL = false
 					break
 				}
 			}
-			if allJSON {
+			// Real JSONL is never valid as a single JSON value, so
+			// multi-line JSON (or JSONC — comments stripped first) routes
+			// to the JSON parser.
+			if maybeJSONL && !json.Valid(jsonc.ToJSON(trim)) {
 				return JSONL
 			}
 		}
