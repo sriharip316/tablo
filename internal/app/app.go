@@ -253,11 +253,9 @@ func (app *Application) normalizeData(parsed any) any {
 		}
 		return v
 	case map[any]any:
-		stringMap := parse.ToStringKeyMap(v)
-		for key, val := range stringMap {
-			stringMap[key] = app.normalizeData(val)
-		}
-		return stringMap
+		// ToStringKeyMap already runs parse.normalize recursively over the
+		// values, so no second walk is needed here
+		return parse.ToStringKeyMap(v)
 	case []map[string]any:
 		// Convert []map[string]any to []any for CSV support
 		result := make([]any, len(v))

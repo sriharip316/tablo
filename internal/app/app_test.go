@@ -981,3 +981,28 @@ func TestProcessPrimitiveArray_PipelineApplies(t *testing.T) {
 		t.Fatal("expected strict-select error for scalar input with missing selection")
 	}
 }
+
+// Regression: map[any]any normalization must convert nested values in one
+// walk (ToStringKeyMap recurses via parse.normalize).
+func TestNormalizeData_MapAnyAnyNested(t *testing.T) {
+	app := &Application{}
+	input := map[any]any{
+		"outer": map[any]any{123: "num-key"},
+		"list":  []any{map[any]any{"x": 1}},
+	}
+	got, ok := app.normalizeData(input).(map[string]any)
+	if !ok {
+		t.Fatalf("expected map[string]any, got %T", input)
+	}
+	outer, ok := got["outer"].(map[string]any)
+	if !ok || outer["123"] != "num-key" {
+		t.Fatalf("nested map[any]any not converted: %#v", got["outer"])
+	}
+	list, ok := got["list"].([]any)
+	if !ok {
+		t.Fatalf("list not preserved: %#v", got["list"])
+	}
+	if inner, ok := list[0].(map[string]any); !ok || inner["x"] != 1 {
+		t.Fatalf("nested list item not converted: %#v", list[0])
+	}
+}
