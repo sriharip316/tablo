@@ -3,6 +3,7 @@ package filter
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"regexp"
@@ -293,8 +294,10 @@ func (f *Filter) equalComparison(rowValue any, condStr string) bool {
 // to a string comparison of the stringified row value.
 func (f *Filter) numericComparison(rowValue any, condStr string) (int, bool) {
 	condNum, err := strconv.ParseFloat(condStr, 64)
-	if err != nil {
-		// If condition is not numeric, fall back to string comparison
+	if err != nil && !errors.Is(err, strconv.ErrRange) {
+		// If condition is not numeric, fall back to string comparison.
+		// ErrRange is kept: the value overflowed float64 and parses to ±Inf,
+		// which still compares numerically instead of alphabetically.
 		rowStr := f.valueToString(rowValue)
 		if rowStr < condStr {
 			return -1, true
@@ -429,7 +432,7 @@ func (f *Filter) toFloat64(value any) (float64, bool) {
 		n = v
 	case json.Number:
 		parsed, err := v.Float64()
-		if err != nil {
+		if err != nil && !errors.Is(err, strconv.ErrRange) {
 			return 0, false
 		}
 		n = parsed
@@ -440,7 +443,7 @@ func (f *Filter) toFloat64(value any) (float64, bool) {
 			return 0, false
 		}
 		parsed, err := strconv.ParseFloat(s, 64)
-		if err != nil {
+		if err != nil && !errors.Is(err, strconv.ErrRange) {
 			return 0, false
 		}
 		n = parsed

@@ -869,3 +869,43 @@ func TestFilter_CrossSignInt64Uint64(t *testing.T) {
 		t.Fatalf("expected only above-maxint to match, got %v", res)
 	}
 }
+
+// Regression: filter values that overflow float64 (±Inf via ErrRange) must
+// compare numerically instead of falling back to string order.
+func TestFilter_OverflowThreshold(t *testing.T) {
+	// Note: thresholds that overflow float64 parse to ±Inf, so row values
+	// that also overflow (e.g. 1e400) equal them under IEEE semantics and
+	// cannot strictly exceed the threshold; this test pins the audited bug.
+	rows := []flatten.FlatKV{
+		{"name": "five", "score": json.Number("5")},
+	}
+
+	// 5 > 1e309 is false numerically (was true via string order before)
+	conds, err := ParseConditions([]string{"score>1e309"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	if res := NewFilter(conds).Apply(rows); len(res) != 0 {
+		t.Errorf("expected no matches for 5 > +Inf, got %v", res)
+	}
+
+	// 5 <= +Inf still matches numerically
+	conds, err = ParseConditions([]string{"score<=1e309"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res := NewFilter(conds).Apply(rows)
+	if len(res) != 1 || res[0]["name"] != "five" {
+		t.Errorf("expected five to match <= +Inf, got %v", res)
+	}
+
+	// 5 > -Inf matches
+	conds, err = ParseConditions([]string{"score>-1e309"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res = NewFilter(conds).Apply(rows)
+	if len(res) != 1 || res[0]["name"] != "five" {
+		t.Errorf("expected five to match > -Inf, got %v", res)
+	}
+}
