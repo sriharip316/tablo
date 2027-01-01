@@ -150,16 +150,12 @@ func compareValues(a, b any) int {
 	// Different kinds order by their kind rank; strings are never
 	// re-interpreted as numbers or booleans here, which keeps the
 	// comparator transitive under sort.SliceStable.
-	kindA, kindB := valueKind(a), valueKind(b)
-	if kindA != kindB {
-		if kindA < kindB {
-			return -1
-		}
-		return 1
+	if c := cmp.Compare(valueKind(a), valueKind(b)); c != 0 {
+		return c
 	}
 
 	// Same kind: compare within the kind
-	switch kindA {
+	switch valueKind(a) {
 	case kindNumber:
 		// Exact integer comparison avoids 64-bit precision loss
 		if c, ok := compareIntegers(a, b); ok {
@@ -173,12 +169,7 @@ func compareValues(a, b any) int {
 		numA, okA := toNumber(a)
 		numB, okB := toNumber(b)
 		if okA && okB {
-			if numA < numB {
-				return -1
-			} else if numA > numB {
-				return 1
-			}
-			return 0
+			return cmp.Compare(numA, numB)
 		}
 	case kindBool:
 		boolA, okA := toBool(a)
@@ -194,15 +185,7 @@ func compareValues(a, b any) int {
 	}
 
 	// Strings, and non-convertible values within a kind
-	strA := toString(a)
-	strB := toString(b)
-
-	if strA < strB {
-		return -1
-	} else if strA > strB {
-		return 1
-	}
-	return 0
+	return cmp.Compare(toString(a), toString(b))
 }
 
 // compareIntegers compares two integer values exactly (64-bit safe), so

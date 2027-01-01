@@ -296,13 +296,7 @@ func (f *Filter) numericComparison(rowValue any, condStr string) (int, bool) {
 		// If condition is not numeric, fall back to string comparison.
 		// ErrRange is kept: the value overflowed float64 and parses to ±Inf,
 		// which still compares numerically instead of alphabetically.
-		rowStr := f.valueToString(rowValue)
-		if rowStr < condStr {
-			return -1, true
-		} else if rowStr > condStr {
-			return 1, true
-		}
-		return 0, true
+		return cmp.Compare(f.valueToString(rowValue), condStr), true
 	}
 	if math.IsNaN(condNum) {
 		// NaN never compares equal to, above, or below any value
