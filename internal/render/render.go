@@ -106,14 +106,9 @@ func renderTabular(m Model, o Options) string {
 	return renderRows(m, o, t)
 }
 
-func renderObjectKV(m Model, o Options, t table.Writer) string {
-	// turn KV into two columns: KEY, VALUE
-	headers := []string{"KEY", "VALUE"}
-	if !o.NoHeader {
-		t.AppendHeader(toHeaderRow(headers, o))
-	}
-
-	// column configs for ModeObjectKV
+// configureColumns applies shared per-column settings (case, max width,
+// wrapping) for the given headers.
+func configureColumns(t table.Writer, headers []string, o Options) {
 	colCfgs := make([]table.ColumnConfig, 0, len(headers))
 	for i, h := range headers {
 		cfg := table.ColumnConfig{Name: headerCase(h, o.HeaderCase)}
@@ -125,6 +120,16 @@ func renderObjectKV(m Model, o Options, t table.Writer) string {
 		colCfgs = append(colCfgs, cfg)
 	}
 	t.SetColumnConfigs(colCfgs)
+}
+
+func renderObjectKV(m Model, o Options, t table.Writer) string {
+	// turn KV into two columns: KEY, VALUE
+	headers := []string{"KEY", "VALUE"}
+	if !o.NoHeader {
+		t.AppendHeader(toHeaderRow(headers, o))
+	}
+
+	configureColumns(t, headers, o)
 
 	keys := m.KVOrder
 	if keys == nil {
@@ -143,18 +148,7 @@ func renderRows(m Model, o Options, t table.Writer) string {
 		t.AppendHeader(toHeaderRow(headers, o))
 	}
 
-	// column configs
-	colCfgs := make([]table.ColumnConfig, 0, len(headers))
-	for i, h := range headers {
-		cfg := table.ColumnConfig{Name: headerCase(h, o.HeaderCase)}
-		if o.MaxColWidth > 0 {
-			cfg.WidthMax = o.MaxColWidth
-			cfg.WidthMaxEnforcer = wrapEnforcer(o)
-		}
-		cfg.Number = i + 1
-		colCfgs = append(colCfgs, cfg)
-	}
-	t.SetColumnConfigs(colCfgs)
+	configureColumns(t, headers, o)
 
 	if m.IndexColumn {
 		t.SetAutoIndex(true)

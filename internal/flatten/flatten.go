@@ -115,19 +115,8 @@ func FlattenObject(obj any, o Options) FlatKV {
 				if _, ok := allow[k]; ok {
 					walk(k, v, 1)
 				} else {
-					// keep as is; if scalar, keep value; else stringify or CSV for simple arrays
-					switch vv := v.(type) {
-					case []any:
-						if o.FlattenSimpleArray {
-							out[k] = simpleArrayToCSV(vv)
-						} else {
-							out[k] = stringify(vv)
-						}
-					case map[string]any:
-						out[k] = stringify(vv)
-					default:
-						out[k] = vv
-					}
+					// keep as is; stringify composites (or CSV for simple arrays)
+					out[k] = maybeStringify(v, o)
 				}
 			} else {
 				walk(k, v, 1)
