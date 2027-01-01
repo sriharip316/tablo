@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sriharip316/tablo/internal/flatten"
+	"github.com/sriharip316/tablo/internal/render"
 )
 
 func TestApplication_BasicFlow(t *testing.T) {
@@ -827,5 +828,40 @@ func TestSplitCommaStringInSorting(t *testing.T) {
 
 	if result[1]["name"] != "Bob" {
 		t.Errorf("expected second row name to be Bob, got %s", result[1]["name"])
+	}
+}
+
+// Regression: --exclude removing every key of a single object must yield an
+// empty, non-nil KVOrder so rendering does not leak all keys.
+func TestApplication_ProcessObject_ExcludeAllKeys(t *testing.T) {
+	app := New(Config{
+		Selection: SelectionConfig{ExcludeExpr: "secret"},
+	}, nil)
+
+	// object where exclusion removes the only key
+	obj := map[string]any{"secret": "password123"}
+	model, err := app.processObject(obj, flatten.Options{})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if model.Mode != render.ModeObjectKV {
+		t.Fatalf("expected ModeObjectKV, got %v", model.Mode)
+	}
+	if model.KVOrder == nil {
+		t.Fatal("expected non-nil KVOrder after exclusion")
+	}
+	if len(model.KVOrder) != 0 {
+		t.Fatalf("expected all keys excluded, got %v", model.KVOrder)
+	}
+
+	// selecting a key that does not exist must also exclude everything
+	appSelect := New(Config{Selection: SelectionConfig{SelectExpr: "nope"}}, nil)
+	keys, err := appSelect.applySelection([]string{"secret", "name"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(keys) != 0 {
+		t.Fatalf("expected empty selection, got %v", keys)
 	}
 }

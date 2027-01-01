@@ -415,3 +415,29 @@ func TestToHeaderRow(t *testing.T) {
 		})
 	}
 }
+
+// Regression: a non-nil but empty KVOrder (produced when --select matches
+// nothing or --exclude removes every key) must not fall back to rendering all
+// KV keys.
+func TestRenderObjectKV_EmptyKVOrderDoesNotLeakKeys(t *testing.T) {
+	kv := flatten.FlatKV{"secret": "password123", "name": "ok"}
+
+	m := Model{Mode: ModeObjectKV, KV: kv, KVOrder: []string{}}
+	out, err := Render(m, Options{Style: "ascii"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != "" {
+		t.Fatalf("expected empty output for empty KVOrder, got: %q", out)
+	}
+
+	// nil KVOrder still falls back to all KV keys
+	m2 := Model{Mode: ModeObjectKV, KV: kv}
+	out2, err := Render(m2, Options{Style: "ascii"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out2, "secret") {
+		t.Fatalf("expected nil KVOrder to fall back to all keys, got: %q", out2)
+	}
+}

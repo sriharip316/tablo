@@ -86,6 +86,11 @@ func Render(m Model, o Options) (string, error) {
 	if m.Mode == ModeObjectKV && len(m.KV) == 0 {
 		return "", nil
 	}
+	// A non-nil but empty KVOrder means selection/exclusion removed every key;
+	// render nothing instead of falling back to all keys.
+	if m.Mode == ModeObjectKV && m.KVOrder != nil && len(m.KVOrder) == 0 {
+		return "", nil
+	}
 
 	return renderTabular(m, o), nil
 }
@@ -123,7 +128,7 @@ func renderObjectKV(m Model, o Options, t table.Writer) string {
 	t.SetColumnConfigs(colCfgs)
 
 	keys := m.KVOrder
-	if len(keys) == 0 {
+	if keys == nil {
 		keys = m.KV.Keys()
 	}
 	for _, k := range keys {
