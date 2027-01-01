@@ -138,3 +138,27 @@ func TestApplyToKeys_StrayDotNotWildcard(t *testing.T) {
 		t.Fatalf("expected no matches for a..b, got %v", got)
 	}
 }
+
+// Regression: include-expr ordering must survive the split-once optimization,
+// and exclude still wins over include.
+func TestApplyToKeys_ExprOrderAndExclude(t *testing.T) {
+	inc, err := CompileMany([]string{"b.*", "a"})
+	if err != nil {
+		t.Fatalf("unexpected compile error: %v", err)
+	}
+	exc, err := CompileMany([]string{"b.secret"})
+	if err != nil {
+		t.Fatalf("unexpected compile error: %v", err)
+	}
+	keys := []string{"a", "b.name", "b.secret", "c"}
+	got := ApplyToKeys(keys, inc, exc)
+	want := []string{"b.name", "a"}
+	if len(got) != len(want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+}

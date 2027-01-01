@@ -100,13 +100,22 @@ func ApplyToKeys(keys []string, include []Expr, exclude []Expr) []string {
 		}
 		return out
 	}
-	// include provided
+	// include provided: split each key once, reuse across expressions
+	splitCache := make(map[string][]string, len(keys))
+	split := func(k string) []string {
+		if segs, ok := splitCache[k]; ok {
+			return segs
+		}
+		segs := strings.Split(k, ".")
+		splitCache[k] = segs
+		return segs
+	}
 	for _, inc := range include {
 		for _, k := range keys {
 			if _, ok := added[k]; ok {
 				continue
 			}
-			if matchesAny(k, []Expr{inc}) {
+			if matchesExpr(split(k), inc) {
 				if len(exclude) > 0 && matchesAny(k, exclude) {
 					continue
 				}
@@ -118,29 +127,32 @@ func ApplyToKeys(keys []string, include []Expr, exclude []Expr) []string {
 	return out
 }
 
+// matchesExpr reports whether an already-split key matches a single
+// expression, so callers can reuse one split across many expressions.
+func matchesExpr(segs []string, ex Expr) bool {
+	if len(ex.parts) != len(segs) {
+		return false
+	}
+	for i := range segs {
+		p := ex.parts[i]
+		// A nil pattern means literal comparison; an empty literal (from
+		// a stray dot like "a..b") must only match an empty segment, not
+		// silently act as a wildcard.
+		if p.pattern == nil {
+			if p.literal != segs[i] {
+				return false
+			}
+		} else if !p.pattern.MatchString(segs[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 func matchesAny(key string, exprs []Expr) bool {
 	segs := strings.Split(key, ".")
 	for _, ex := range exprs {
-		if len(ex.parts) != len(segs) {
-			continue
-		}
-		ok := true
-		for i := range segs {
-			p := ex.parts[i]
-			// A nil pattern means literal comparison; an empty literal (from
-			// a stray dot like "a..b") must only match an empty segment, not
-			// silently act as a wildcard.
-			if p.pattern == nil {
-				if p.literal != segs[i] {
-					ok = false
-					break
-				}
-			} else if !p.pattern.MatchString(segs[i]) {
-				ok = false
-				break
-			}
-		}
-		if ok {
+		if matchesExpr(segs, ex) {
 			return true
 		}
 	}
@@ -167,10 +179,15 @@ func HeadersUnion(rows []flatten.FlatKV) []string {
 // MissingExpressions returns expressions with zero matches across provided keys.
 func MissingExpressions(keys []string, include []Expr) []string {
 	missing := []string{}
+	// split every key once, reuse across expressions
+	splitKeys := make([][]string, len(keys))
+	for i, k := range keys {
+		splitKeys[i] = strings.Split(k, ".")
+	}
 	for _, ex := range include {
 		found := false
-		for _, k := range keys {
-			if matchesAny(k, []Expr{ex}) {
+		for _, segs := range splitKeys {
+			if matchesExpr(segs, ex) {
 				found = true
 				break
 			}
