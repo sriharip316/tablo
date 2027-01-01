@@ -615,3 +615,32 @@ func TestSorter_ExactInt64Order(t *testing.T) {
 		t.Fatalf("expected 9007199254740992 first, got %s", first)
 	}
 }
+
+// Regression: uint64 values above MaxInt64 must sort correctly against
+// negative and in-range int64 values (exact cross-sign path).
+func TestCompareValues_CrossSignInt64Uint64(t *testing.T) {
+	negative := json.Number("-5")
+	maxInt64 := json.Number("9223372036854775807")
+	aboveMaxInt64 := json.Number("9223372036854775808")
+
+	if compareValues(negative, aboveMaxInt64) >= 0 {
+		t.Error("expected -5 < 2^63")
+	}
+	if compareValues(maxInt64, aboveMaxInt64) >= 0 {
+		t.Error("expected MaxInt64 < 2^63")
+	}
+	if compareValues(aboveMaxInt64, negative) <= 0 {
+		t.Error("expected 2^63 > -5")
+	}
+
+	// sorting a mixed column must order negative, MaxInt64, 2^63
+	rows := []flatten.FlatKV{
+		{"v": aboveMaxInt64},
+		{"v": negative},
+		{"v": maxInt64},
+	}
+	out := New(Options{Columns: []string{"v"}}).Sort(rows)
+	if out[0]["v"] != negative || out[1]["v"] != maxInt64 || out[2]["v"] != aboveMaxInt64 {
+		t.Fatalf("unexpected order: %v", out)
+	}
+}

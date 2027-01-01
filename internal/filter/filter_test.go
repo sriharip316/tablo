@@ -821,3 +821,51 @@ func TestFilter_NullAndMissingAgreeOnRegexOps(t *testing.T) {
 		t.Errorf("=~ matched %v, want %v", names, want)
 	}
 }
+
+// Regression: uint64 values above MaxInt64 must compare correctly against
+// negative and in-range int64 values (exact cross-sign path).
+func TestFilter_CrossSignInt64Uint64(t *testing.T) {
+	rows := []flatten.FlatKV{
+		{"name": "negative", "v": json.Number("-5")},
+		{"name": "maxint", "v": json.Number("9223372036854775807")},
+		{"name": "above-maxint", "v": json.Number("9223372036854775808")},
+	}
+
+	// above-maxint is strictly greater than every int64 value
+	conds, err := ParseConditions([]string{"v>9223372036854775807"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res := NewFilter(conds).Apply(rows)
+	var names []string
+	for _, r := range res {
+		names = append(names, r["name"].(string))
+	}
+	if want := []string{"above-maxint"}; !slicesEqual(names, want) {
+		t.Errorf("got %v, want %v", names, want)
+	}
+
+	// negative matches nothing above 0
+	conds, err = ParseConditions([]string{"v>0"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res = NewFilter(conds).Apply(rows)
+	names = nil
+	for _, r := range res {
+		names = append(names, r["name"].(string))
+	}
+	if want := []string{"maxint", "above-maxint"}; !slicesEqual(names, want) {
+		t.Errorf("got %v, want %v", names, want)
+	}
+
+	// equality distinguishes MaxInt64 from 2^63
+	conds, err = ParseConditions([]string{"v=9223372036854775808"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res = NewFilter(conds).Apply(rows)
+	if len(res) != 1 || res[0]["name"] != "above-maxint" {
+		t.Fatalf("expected only above-maxint to match, got %v", res)
+	}
+}
