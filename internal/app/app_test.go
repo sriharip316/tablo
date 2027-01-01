@@ -598,6 +598,25 @@ func TestApplication_ApplyRowFiltering(t *testing.T) {
 			if err != nil {
 				t.Errorf("unexpected error: %v", err)
 			}
+
+			// Assert the declared row count through applyRowFiltering as well,
+			// mirroring the processArray pipeline
+			parsed, err := application.parseData([]byte(tt.inputData))
+			if err != nil {
+				t.Fatalf("unexpected parse error: %v", err)
+			}
+			arr, ok := parsed.([]any)
+			if !ok {
+				t.Fatalf("expected array input, got %T", parsed)
+			}
+			rows := flatten.FlattenRows(arr, flatten.Options{})
+			filtered, err := application.applyRowFiltering(rows)
+			if err != nil {
+				t.Fatalf("unexpected filter error: %v", err)
+			}
+			if len(filtered) != tt.wantCount {
+				t.Errorf("filtered rows = %d, want %d", len(filtered), tt.wantCount)
+			}
 		})
 	}
 }
@@ -608,24 +627,38 @@ func TestApplication_FilteringWithFlattening(t *testing.T) {
 		{"user":{"name":"Jane","profile":{"age":25}},"active":false}
 	]`
 
+	outPath := filepath.Join(t.TempDir(), "out.csv")
 	config := Config{
 		Flatten: FlattenConfig{
-			Enabled: true,
+			Enabled:  true,
+			MaxDepth: -1,
 		},
 		Filter: FilterConfig{
 			WhereExprs: []string{"user.profile.age>25"},
 		},
 		Output: OutputConfig{
-			Style: "csv",
+			Style:    "csv",
+			FilePath: outPath,
 		},
 	}
 
 	application := New(config, strings.NewReader(input))
-
-	// Since we can't easily capture stdout in this test, we'll just verify no error
 	err := application.Run()
 	if err != nil {
-		t.Errorf("unexpected error: %v", err)
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Only John (age 30) matches; Jane (age 25) is filtered out
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("failed to read output: %v", err)
+	}
+	out := string(data)
+	if !strings.Contains(out, "user.name") || !strings.Contains(out, "John") {
+		t.Fatalf("expected flattened headers and John in output: %q", out)
+	}
+	if strings.Contains(out, "Jane") {
+		t.Fatalf("filtered row Jane leaked into output: %q", out)
 	}
 }
 
@@ -635,6 +668,7 @@ func TestApplication_FilteringWithSelection(t *testing.T) {
 		{"name":"Jane","age":25,"city":"LA","active":false}
 	]`
 
+	outPath := filepath.Join(t.TempDir(), "out.csv")
 	config := Config{
 		Selection: SelectionConfig{
 			SelectExpr: "name,age",
@@ -643,14 +677,28 @@ func TestApplication_FilteringWithSelection(t *testing.T) {
 			WhereExprs: []string{"active=true"},
 		},
 		Output: OutputConfig{
-			Style: "csv",
+			Style:    "csv",
+			FilePath: outPath,
 		},
 	}
 
 	application := New(config, strings.NewReader(input))
 	err := application.Run()
 	if err != nil {
-		t.Errorf("unexpected error: %v", err)
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Only John is active; output must hold exactly the selected columns
+	data, err := os.ReadFile(outPath)
+	if err != nil {
+		t.Fatalf("failed to read output: %v", err)
+	}
+	out := string(data)
+	if !strings.Contains(out, "name,age") || !strings.Contains(out, "John,30") {
+		t.Fatalf("expected selected John row in output: %q", out)
+	}
+	if strings.Contains(out, "city") || strings.Contains(out, "Jane") {
+		t.Fatalf("unselected column or filtered row leaked: %q", out)
 	}
 }
 

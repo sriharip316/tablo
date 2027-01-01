@@ -651,3 +651,30 @@ func TestParse_JSONLPreservesIntegerPrecision(t *testing.T) {
 		t.Fatalf("integer precision lost: got %s", num.String())
 	}
 }
+
+// Regression tests pinning CSV sniffing behavior for tricky first lines.
+func TestDetect_CSVSniffEdgeCases(t *testing.T) {
+	// A leading '#' comment line with comma-separated fields still sniffs to CSV
+	hashCSV := []byte("# name,age\njohn,30\njane,25")
+	if got := (Detector{}).Detect(hashCSV); got != CSV {
+		t.Fatalf("expected CSV for '#' comment header, got %v", got)
+	}
+	v, err := Parse(hashCSV, CSV, ParseOptions{})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	rows, ok := v.([]map[string]any)
+	if !ok || len(rows) != 2 {
+		t.Fatalf("expected 2 CSV rows, got %T %v", v, v)
+	}
+
+	// A first line containing ':' defeats the comma sniff (YAML colon heuristic);
+	// such input needs an explicit -F csv. This pins the documented limitation.
+	colonCSV := []byte("name:x,age\ny,30")
+	if got := (Detector{}).Detect(colonCSV); got == CSV {
+		t.Fatal("unexpected CSV sniff for colon header (documented heuristic limitation)")
+	}
+	if _, err := Parse(colonCSV, CSV, ParseOptions{}); err != nil {
+		t.Fatalf("explicit CSV parse should work, got %v", err)
+	}
+}
