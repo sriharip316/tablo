@@ -127,16 +127,17 @@ func matchesAny(key string, exprs []Expr) bool {
 		ok := true
 		for i := range segs {
 			p := ex.parts[i]
-			if p.literal != "" {
+			// A nil pattern means literal comparison; an empty literal (from
+			// a stray dot like "a..b") must only match an empty segment, not
+			// silently act as a wildcard.
+			if p.pattern == nil {
 				if p.literal != segs[i] {
 					ok = false
 					break
 				}
-			} else if p.pattern != nil {
-				if !p.pattern.MatchString(segs[i]) {
-					ok = false
-					break
-				}
+			} else if !p.pattern.MatchString(segs[i]) {
+				ok = false
+				break
 			}
 		}
 		if ok {

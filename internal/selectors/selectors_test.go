@@ -103,3 +103,38 @@ func TestApplyToKeys_NoFilters(t *testing.T) {
 		t.Fatalf("unexpected passthrough: %v", out)
 	}
 }
+
+// Regression: empty segments from stray dots ("a..b", ".a", "a.") must match
+// only empty key segments, not act as wildcards.
+func TestMatchesAny_EmptySegmentsNotWildcard(t *testing.T) {
+	expr, err := CompileMany([]string{"a..b"})
+	if err != nil {
+		t.Fatalf("unexpected compile error: %v", err)
+	}
+	if matchesAny("a.secret.b", expr) {
+		t.Fatal("a..b must not match a.secret.b")
+	}
+	if matchesAny("a.b", expr) {
+		t.Fatal("a..b must not match a.b (segment counts differ)")
+	}
+
+	exprDot, err := CompileMany([]string{".a"})
+	if err != nil {
+		t.Fatalf("unexpected compile error: %v", err)
+	}
+	if matchesAny("secret.a", exprDot) {
+		t.Fatal(".a must not match secret.a")
+	}
+}
+
+// Regression: ApplyToKeys honors the literal-empty fix end to end.
+func TestApplyToKeys_StrayDotNotWildcard(t *testing.T) {
+	inc, err := CompileMany([]string{"a..b"})
+	if err != nil {
+		t.Fatalf("unexpected compile error: %v", err)
+	}
+	got := ApplyToKeys([]string{"a.secret.b", "a.b", "x"}, inc, nil)
+	if len(got) != 0 {
+		t.Fatalf("expected no matches for a..b, got %v", got)
+	}
+}
