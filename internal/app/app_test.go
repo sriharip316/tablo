@@ -1,6 +1,8 @@
 package app
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -947,5 +949,35 @@ func TestProcessArray_LimitOne_NoHeaderLeak_KeepsIndexColumn(t *testing.T) {
 	}
 	if len(model.Headers) != 2 {
 		t.Fatalf("expected 2 headers (age, name), got %v", model.Headers)
+	}
+}
+
+// Regression: filter/sort/limit/selection must apply to primitive arrays and
+// single scalars (synthetic VALUE column) instead of being ignored.
+func TestProcessPrimitiveArray_PipelineApplies(t *testing.T) {
+	// --where VALUE>1 filters
+	app := New(Config{Filter: FilterConfig{WhereExprs: []string{"VALUE>1"}}}, nil)
+	m, err := app.processArray([]any{json.Number("1"), json.Number("2"), json.Number("3")}, flatten.Options{})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(m.Rows) != 2 {
+		t.Fatalf("expected 2 filtered rows, got %d", len(m.Rows))
+	}
+
+	// --sort VALUE orders
+	app = New(Config{Sort: SortConfig{Columns: []string{"VALUE"}}}, nil)
+	m, err = app.processArray([]any{json.Number("3"), json.Number("1"), json.Number("2")}, flatten.Options{})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if m.Rows[0][0] == nil || fmt.Sprint(m.Rows[0][0]) != "1" || fmt.Sprint(m.Rows[2][0]) != "3" {
+		t.Fatalf("expected sorted rows 1,2,3, got %v", m.Rows)
+	}
+
+	// --select missing --strict-select errors on a single scalar
+	app = New(Config{Selection: SelectionConfig{SelectExpr: "missing", StrictSelect: true}}, nil)
+	if _, err := app.processData(json.Number("42")); err == nil {
+		t.Fatal("expected strict-select error for scalar input with missing selection")
 	}
 }
