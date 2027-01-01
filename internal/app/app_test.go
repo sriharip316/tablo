@@ -982,6 +982,42 @@ func TestProcessPrimitiveArray_PipelineApplies(t *testing.T) {
 	}
 }
 
+// Regression: --strict-select must pass when the selection exists in the
+// input but --where filtered out every row; the validation runs against the
+// pre-filter rows, not the empty result.
+func TestStrictSelect_WhenFilterMatchesNothing(t *testing.T) {
+	// object rows
+	app := New(Config{
+		Filter:    FilterConfig{WhereExprs: []string{"name=Bob"}},
+		Selection: SelectionConfig{SelectExpr: "name", StrictSelect: true},
+	}, nil)
+	m, err := app.processArray([]any{map[string]any{"name": "Alice"}}, flatten.Options{})
+	if err != nil {
+		t.Fatalf("expected no error for zero matching rows, got %v", err)
+	}
+	if len(m.Rows) != 0 {
+		t.Fatalf("expected zero rows, got %v", m.Rows)
+	}
+
+	// primitive rows
+	app = New(Config{
+		Filter:    FilterConfig{WhereExprs: []string{"VALUE>99"}},
+		Selection: SelectionConfig{SelectExpr: "VALUE", StrictSelect: true},
+	}, nil)
+	if _, err := app.processArray([]any{json.Number("1"), json.Number("2")}, flatten.Options{}); err != nil {
+		t.Fatalf("expected no error for zero matching primitive rows, got %v", err)
+	}
+
+	// a genuinely missing path still errors
+	app = New(Config{
+		Filter:    FilterConfig{WhereExprs: []string{"name=Bob"}},
+		Selection: SelectionConfig{SelectExpr: "email", StrictSelect: true},
+	}, nil)
+	if _, err := app.processArray([]any{map[string]any{"name": "Alice"}}, flatten.Options{}); err == nil {
+		t.Fatal("expected strict-select error for path absent from input")
+	}
+}
+
 // Regression: map[any]any normalization must convert nested values in one
 // walk (ToStringKeyMap recurses via parse.normalize).
 func TestNormalizeData_MapAnyAnyNested(t *testing.T) {

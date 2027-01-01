@@ -306,7 +306,13 @@ func (app *Application) processPrimitiveArray(arr []any) (render.Model, error) {
 		sortedRows = sortedRows[:app.config.Output.Limit]
 	}
 
-	headers := selectors.HeadersUnion(sortedRows)
+	// Same pre-filter fallback as processArray: an empty filter result must
+	// not make --strict-select report input columns as missing.
+	headerRows := sortedRows
+	if len(headerRows) == 0 {
+		headerRows = rows
+	}
+	headers := selectors.HeadersUnion(headerRows)
 	filteredHeaders, err := app.applySelection(headers)
 	if err != nil {
 		return render.Model{}, err
@@ -339,8 +345,14 @@ func (app *Application) processArray(arr []any, flattenOpts flatten.Options) (re
 	}
 
 	// Get union of headers from the rows that will actually be rendered, so
-	// columns that only exist in later (hidden) rows do not leak into output
-	headers := selectors.HeadersUnion(sortedRows)
+	// columns that only exist in later (hidden) rows do not leak into output.
+	// When filtering matched nothing, fall back to the pre-filter rows so
+	// --strict-select validates against columns that exist in the input.
+	headerRows := sortedRows
+	if len(headerRows) == 0 {
+		headerRows = flatRows
+	}
+	headers := selectors.HeadersUnion(headerRows)
 
 	// Apply selection
 	filteredHeaders, err := app.applySelection(headers)
