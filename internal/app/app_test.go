@@ -949,3 +949,31 @@ func TestValidateConfig_AcceptsSentinelsAndCaseInsensitive(t *testing.T) {
 		}
 	}
 }
+
+// Regression: --limit 1 must not show columns that only exist in hidden rows,
+// and must stay in row mode when --index-column is requested.
+func TestProcessArray_LimitOne_NoHeaderLeak_KeepsIndexColumn(t *testing.T) {
+	app := New(Config{Output: OutputConfig{Limit: 1, IndexColumn: true}}, nil)
+	arr := []any{
+		map[string]any{"name": "Alice", "age": 30},
+		map[string]any{"name": "Bob", "age": 25, "extra": 1},
+	}
+	model, err := app.processArray(arr, flatten.Options{Enabled: false})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if model.Mode != render.ModeRows {
+		t.Fatalf("expected ModeRows with --index-column, got %v", model.Mode)
+	}
+	if !model.IndexColumn {
+		t.Fatal("expected IndexColumn to stay enabled")
+	}
+	for _, h := range model.Headers {
+		if h == "extra" {
+			t.Fatalf("hidden-row column 'extra' leaked into headers: %v", model.Headers)
+		}
+	}
+	if len(model.Headers) != 2 {
+		t.Fatalf("expected 2 headers (age, name), got %v", model.Headers)
+	}
+}

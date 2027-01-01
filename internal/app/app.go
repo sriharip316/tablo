@@ -309,8 +309,9 @@ func (app *Application) processArray(arr []any, flattenOpts flatten.Options) (re
 		sortedRows = sortedRows[:app.config.Output.Limit]
 	}
 
-	// Get union of headers
-	headers := selectors.HeadersUnion(filteredRows)
+	// Get union of headers from the rows that will actually be rendered, so
+	// columns that only exist in later (hidden) rows do not leak into output
+	headers := selectors.HeadersUnion(sortedRows)
 
 	// Apply selection
 	filteredHeaders, err := app.applySelection(headers)
@@ -328,8 +329,10 @@ func (app *Application) processArray(arr []any, flattenOpts flatten.Options) (re
 		}, nil
 	}
 
-	// If limit is 1, treat it as single object
-	if app.config.Output.Limit == 1 {
+	// If limit is 1, treat it as a single object. Stay in row mode when an
+	// index column was requested, since the vertical KEY|VALUE layout has no
+	// place for it.
+	if app.config.Output.Limit == 1 && !app.config.Output.IndexColumn {
 		return render.Model{
 			Mode:    render.ModeObjectKV,
 			KV:      sortedRows[0],

@@ -83,6 +83,14 @@ func TestCLI_YAMLArray_Select_Limit_Index(t *testing.T) {
 	if !strings.Contains(out, "Alice") || strings.Contains(out, "Bob") {
 		t.Fatalf("limit/index failed: %q", out)
 	}
+	// The index column must actually be rendered (--limit 1 must not switch
+	// to the vertical KEY|VALUE layout, which ignores --index-column)
+	if !strings.Contains(out, "| 1 | Alice") {
+		t.Fatalf("expected indexed row '| 1 | Alice', got: %q", out)
+	}
+	if strings.Contains(out, "KEY") {
+		t.Fatalf("expected row layout, got vertical KV layout: %q", out)
+	}
 }
 
 func TestCLI_PrimitiveArray(t *testing.T) {
