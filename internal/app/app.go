@@ -294,9 +294,11 @@ func (app *Application) applySelection(keys []string) ([]string, error) {
 
 	filtered := selectors.ApplyToKeys(keys, include, exclude)
 
-	// Check strict selection requirements
+	// Check strict selection requirements against the original keys, not the
+	// filtered result: a path that exists but was removed by --exclude was
+	// still found in the data.
 	if app.config.Selection.StrictSelect && len(include) > 0 {
-		missing := selectors.MissingExpressions(filtered, include)
+		missing := selectors.MissingExpressions(keys, include)
 		if len(missing) > 0 {
 			return nil, NewError(ErrCodeSelection, "missing selected paths: "+joinStrings(missing, ", "), nil)
 		}

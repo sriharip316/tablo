@@ -865,3 +865,35 @@ func TestApplication_ProcessObject_ExcludeAllKeys(t *testing.T) {
 		t.Fatalf("expected empty selection, got %v", keys)
 	}
 }
+
+// Regression: --strict-select must pass when a selected path exists but was
+// removed from the output by --exclude.
+func TestApplication_StrictSelectWithExclude(t *testing.T) {
+	app := New(Config{
+		Selection: SelectionConfig{
+			SelectExpr:   "a,b",
+			ExcludeExpr:  "b",
+			StrictSelect: true,
+		},
+	}, nil)
+
+	keys := []string{"a", "b"}
+	filtered, err := app.applySelection(keys)
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if len(filtered) != 1 || filtered[0] != "a" {
+		t.Fatalf("expected only 'a' to remain, got %v", filtered)
+	}
+
+	// strict-select still fails for a path that genuinely does not exist
+	appMissing := New(Config{
+		Selection: SelectionConfig{
+			SelectExpr:   "a,nope",
+			StrictSelect: true,
+		},
+	}, nil)
+	if _, err := appMissing.applySelection(keys); err == nil {
+		t.Fatal("expected selection error for missing path")
+	}
+}
