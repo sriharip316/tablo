@@ -897,3 +897,55 @@ func TestApplication_StrictSelectWithExclude(t *testing.T) {
 		t.Fatal("expected selection error for missing path")
 	}
 }
+
+// Regression: invalid enum flags and negative numbers must fail with a usage
+// error instead of silently falling back to defaults.
+func TestValidateConfig_InvalidEnumsAndNegatives(t *testing.T) {
+	tests := []struct {
+		name      string
+		config    Config
+		errSubstr string
+	}{
+		{"bad style", Config{Output: OutputConfig{Style: "markdwon"}}, "invalid --style"},
+		{"bad header case", Config{Output: OutputConfig{HeaderCase: "caps"}}, "invalid --header-case"},
+		{"bad wrap", Config{Output: OutputConfig{WrapMode: "soft"}}, "invalid --wrap"},
+		{"bad format", Config{Input: InputConfig{Format: "xml"}}, "invalid --format"},
+		{"bool str missing colon", Config{Output: OutputConfig{BoolStr: "yes"}}, "invalid --bool-str"},
+		{"negative limit", Config{Output: OutputConfig{Limit: -1}}, "limit must be >= 0"},
+		{"negative max col width", Config{Output: OutputConfig{MaxColWidth: -5}}, "max column width must be >= 0"},
+		{"negative precision", Config{Output: OutputConfig{Precision: -5}}, "precision must be >= -1"},
+		{"negative max depth", Config{Flatten: FlattenConfig{MaxDepth: -2}}, "max depth must be >= -1"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			app := New(tt.config, nil)
+			err := app.validateConfig()
+			var appErr *AppError
+			if !AsAppError(err, &appErr) {
+				t.Fatalf("expected AppError, got %v", err)
+			}
+			if appErr.Code != ErrCodeUsage {
+				t.Fatalf("expected usage error, got %v", appErr.Code)
+			}
+			if !strings.Contains(appErr.Message, tt.errSubstr) {
+				t.Fatalf("expected message containing %q, got %q", tt.errSubstr, appErr.Message)
+			}
+		})
+	}
+}
+
+// Valid sentinel values must still be accepted.
+func TestValidateConfig_AcceptsSentinelsAndCaseInsensitive(t *testing.T) {
+	valid := []Config{
+		{Output: OutputConfig{Style: "HEAVY", Limit: 0, Precision: -1, MaxColWidth: 0, BoolStr: "yes:no", WrapMode: "word", HeaderCase: "Title"}},
+		{Input: InputConfig{Format: "YML"}},
+		{Flatten: FlattenConfig{MaxDepth: -1}},
+	}
+	for i, cfg := range valid {
+		app := New(cfg, nil)
+		if err := app.validateConfig(); err != nil {
+			t.Errorf("config %d: unexpected error: %v", i, err)
+		}
+	}
+}

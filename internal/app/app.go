@@ -142,7 +142,61 @@ func (app *Application) validateConfig() error {
 	if app.config.Flatten.MaxDepth > MaxDepthLimit {
 		return NewError(ErrCodeUsage, fmt.Sprintf("max depth exceeds maximum limit of %d", MaxDepthLimit), nil)
 	}
+
+	// Reject invalid negatives instead of silently falling back to defaults
+	if app.config.Output.Limit < 0 {
+		return NewError(ErrCodeUsage, "limit must be >= 0 (0 = no limit)", nil)
+	}
+	if app.config.Output.MaxColWidth < 0 {
+		return NewError(ErrCodeUsage, "max column width must be >= 0 (0 = no limit)", nil)
+	}
+	if app.config.Output.Precision < -1 {
+		return NewError(ErrCodeUsage, "precision must be >= -1 (-1 = no change)", nil)
+	}
+	if app.config.Flatten.MaxDepth < -1 {
+		return NewError(ErrCodeUsage, "max depth must be >= -1 (-1 = unlimited)", nil)
+	}
+
+	// Validate enum choices; empty means unset and the default applies
+	if err := validateEnumChoice("style", app.config.Output.Style, []string{
+		StyleHeavy, StyleLight, StyleDouble, StyleASCII, StyleMarkdown,
+		StyleCompact, StyleBorderless, StyleHTML, StyleCSV,
+	}); err != nil {
+		return err
+	}
+	if err := validateEnumChoice("header-case", app.config.Output.HeaderCase, []string{
+		HeaderCaseOriginal, HeaderCaseUpper, HeaderCaseLower, HeaderCaseTitle,
+	}); err != nil {
+		return err
+	}
+	if err := validateEnumChoice("wrap", app.config.Output.WrapMode, []string{
+		WrapModeOff, WrapModeWord, WrapModeChar,
+	}); err != nil {
+		return err
+	}
+	if err := validateEnumChoice("format", app.config.Input.Format, []string{
+		FormatAuto, FormatJSON, FormatJSONL, FormatYAML, FormatYML, FormatCSV,
+	}); err != nil {
+		return err
+	}
+	if app.config.Output.BoolStr != "" && !strings.Contains(app.config.Output.BoolStr, ColonSeparator) {
+		return NewError(ErrCodeUsage, fmt.Sprintf("invalid --bool-str value %q: expected true:false format", app.config.Output.BoolStr), nil)
+	}
 	return nil
+}
+
+// validateEnumChoice errors when value is non-empty and not one of allowed
+// (case-insensitive), so typos fail loudly instead of falling back silently.
+func validateEnumChoice(flag, value string, allowed []string) error {
+	if value == "" {
+		return nil
+	}
+	for _, a := range allowed {
+		if strings.EqualFold(value, a) {
+			return nil
+		}
+	}
+	return NewError(ErrCodeUsage, fmt.Sprintf("invalid --%s value %q: allowed values are %s", flag, value, strings.Join(allowed, ", ")), nil)
 }
 
 func (app *Application) readInput() ([]byte, error) {
