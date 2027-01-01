@@ -58,9 +58,11 @@ func (d Detector) Detect(data []byte) Format {
 	if len(trim) > 0 && (trim[0] == '{' || trim[0] == '[') {
 		// Check if this might be JSONL (multiple lines). Real JSONL is never
 		// valid as a single JSON value, so valid multi-line JSON like
-		// `[\n{"a": 1}]` must route to the JSON parser.
+		// `[\n{"a": 1}]` must route to the JSON parser. json.Valid rejects
+		// comments, so strip them first or multi-line JSONC would look like
+		// JSONL.
 		lines := strings.Split(string(trim), "\n")
-		if len(lines) > 1 && !json.Valid(trim) {
+		if len(lines) > 1 && !json.Valid(jsonc.ToJSON(trim)) {
 			allJSON := true
 			for _, line := range lines {
 				line = strings.TrimSpace(line)

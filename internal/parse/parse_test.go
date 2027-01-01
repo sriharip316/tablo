@@ -578,6 +578,8 @@ func TestDetect_MultiLineJSONIsJSON(t *testing.T) {
 		"real jsonl":             {[]byte("{\"a\": 1}\n{\"b\": 2}"), JSONL},
 		"real jsonl arrays":      {[]byte("[{\"a\": 1}]\n[{\"a\": 2}]"), JSONL},
 		"jsonl with blank lines": {[]byte("{\"a\": 1}\n\n{\"b\": 2}"), JSONL},
+		"multi-line jsonc array": {[]byte("[\n{\"a\": 1}, // c\n{\"b\": 2}]"), JSON},
+		"multi-line jsonc obj":   {[]byte("{\n // lead\n \"a\": {\n  // inner\n  \"b\": 1\n }\n}"), JSON},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
