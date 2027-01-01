@@ -87,10 +87,15 @@ func ApplyToKeys(keys []string, include []Expr, exclude []Expr) []string {
 	// preserve input order; when include provided, order by include-expr then input order
 	added := map[string]struct{}{}
 	out := make([]string, 0, len(keys))
+	// split every key once, reused against both include and exclude
+	splitKeys := make([][]string, len(keys))
+	for i, k := range keys {
+		splitKeys[i] = strings.Split(k, ".")
+	}
 	if len(include) == 0 {
-		for _, k := range keys {
+		for i, k := range keys {
 			// apply exclude filters on the fly
-			if len(exclude) > 0 && matchesAny(k, exclude) {
+			if len(exclude) > 0 && matchesExprs(splitKeys[i], exclude) {
 				continue
 			}
 			if _, ok := added[k]; !ok {
@@ -100,23 +105,14 @@ func ApplyToKeys(keys []string, include []Expr, exclude []Expr) []string {
 		}
 		return out
 	}
-	// include provided: split each key once, reuse across expressions
-	splitCache := make(map[string][]string, len(keys))
-	split := func(k string) []string {
-		if segs, ok := splitCache[k]; ok {
-			return segs
-		}
-		segs := strings.Split(k, ".")
-		splitCache[k] = segs
-		return segs
-	}
+	// include provided
 	for _, inc := range include {
-		for _, k := range keys {
+		for i, k := range keys {
 			if _, ok := added[k]; ok {
 				continue
 			}
-			if matchesExpr(split(k), inc) {
-				if len(exclude) > 0 && matchesAny(k, exclude) {
+			if matchesExpr(splitKeys[i], inc) {
+				if len(exclude) > 0 && matchesExprs(splitKeys[i], exclude) {
 					continue
 				}
 				added[k] = struct{}{}
@@ -125,6 +121,16 @@ func ApplyToKeys(keys []string, include []Expr, exclude []Expr) []string {
 		}
 	}
 	return out
+}
+
+// matchesExprs reports whether an already-split key matches any expression.
+func matchesExprs(segs []string, exprs []Expr) bool {
+	for _, ex := range exprs {
+		if matchesExpr(segs, ex) {
+			return true
+		}
+	}
+	return false
 }
 
 // matchesExpr reports whether an already-split key matches a single
