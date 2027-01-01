@@ -47,20 +47,6 @@ type Options struct {
 	Precision      int
 }
 
-func FromPrimitiveArray(arr []any, index bool, limit int) Model {
-	rows := make([][]any, 0, len(arr))
-	n := len(arr)
-	if limit > 0 && n > limit {
-		n = limit
-	}
-	for i := 0; i < n; i++ {
-		v := arr[i]
-		rows = append(rows, []any{v})
-	}
-	headers := []string{"VALUE"}
-	return Model{Mode: ModeRows, Headers: headers, Rows: rows, IndexColumn: index}
-}
-
 func FromFlatRows(rows []flatten.FlatKV, headers []string, index bool) Model {
 	data := make([][]any, len(rows))
 	for i, r := range rows {

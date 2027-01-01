@@ -84,8 +84,9 @@ func TestRenderRows_WithIndexAndFormat(t *testing.T) {
 	}
 }
 
-func TestRender_PrimitiveArrayLimit(t *testing.T) {
-	m := FromPrimitiveArray([]any{1, 2, 3}, false, 2)
+func TestRender_FromFlatRowsPrimitiveRows(t *testing.T) {
+	rows := []flatten.FlatKV{{"VALUE": 1}, {"VALUE": 2}}
+	m := FromFlatRows(rows, []string{"VALUE"}, false)
 	out, err := Render(m, Options{Style: "markdown"})
 	if err != nil {
 		t.Fatal(err)

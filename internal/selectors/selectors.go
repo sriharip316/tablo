@@ -155,16 +155,6 @@ func matchesExpr(segs []string, ex Expr) bool {
 	return true
 }
 
-func matchesAny(key string, exprs []Expr) bool {
-	segs := strings.Split(key, ".")
-	for _, ex := range exprs {
-		if matchesExpr(segs, ex) {
-			return true
-		}
-	}
-	return false
-}
-
 // HeadersUnion returns the union of keys across rows in natural order of first occurrence.
 func HeadersUnion(rows []flatten.FlatKV) []string {
 	order := []string{}
