@@ -207,7 +207,11 @@ func parseJSONL(data []byte) (any, error) {
 			continue
 		}
 		var v any
-		if err := json.Unmarshal([]byte(line), &v); err != nil {
+		// Decode with UseNumber, matching parseJSON, so large integers keep
+		// full 64-bit precision instead of rounding through float64.
+		dec := json.NewDecoder(strings.NewReader(line))
+		dec.UseNumber()
+		if err := dec.Decode(&v); err != nil {
 			return nil, err
 		}
 		// If the parsed value is an array, flatten it into individual objects

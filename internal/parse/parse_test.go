@@ -3,6 +3,7 @@ package parse
 import (
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -554,8 +555,12 @@ func TestParse_JSONLWithArrays(t *testing.T) {
 			t.Fatalf("item %d should be object, got %T", i, item)
 		}
 		expected := i + 1
-		if obj["a"] != float64(expected) {
-			t.Fatalf("item %d should have a=%d, got %v", i, expected, obj["a"])
+		num, ok := obj["a"].(json.Number)
+		if !ok {
+			t.Fatalf("item %d should have json.Number a, got %T", i, obj["a"])
+		}
+		if num.String() != strconv.Itoa(expected) {
+			t.Fatalf("item %d should have a=%d, got %v", i, expected, num.String())
 		}
 	}
 }
@@ -621,5 +626,28 @@ func TestParse_JSONRejectsTrailingData(t *testing.T) {
 		if _, err := Parse([]byte(data), JSON, ParseOptions{}); err != nil {
 			t.Errorf("Parse(%q) unexpected error: %v", data, err)
 		}
+	}
+}
+
+// Regression: JSONL integers must keep 64-bit precision (UseNumber), matching
+// parseJSON behavior.
+func TestParse_JSONLPreservesIntegerPrecision(t *testing.T) {
+	data := []byte(`{"id": 9007199254740993}
+{"big": 1000000}`)
+	v, err := Parse(data, JSONL, ParseOptions{})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	arr, ok := v.([]any)
+	if !ok || len(arr) != 2 {
+		t.Fatalf("expected 2 objects, got %T %v", v, v)
+	}
+	row := arr[0].(map[string]any)
+	num, ok := row["id"].(json.Number)
+	if !ok {
+		t.Fatalf("expected json.Number for id, got %T", row["id"])
+	}
+	if num.String() != "9007199254740993" {
+		t.Fatalf("integer precision lost: got %s", num.String())
 	}
 }
