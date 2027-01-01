@@ -56,8 +56,10 @@ func (d Detector) Detect(data []byte) Format {
 	if strings.HasSuffix(low, ".csv") {
 		return CSV
 	}
-	// sniff
-	trim := bytes.TrimLeft(data, " \t\r\n")
+	// sniff. TrimSpace trims the trailing newline every regular JSON file
+	// has, so single-line payloads do not look multi-line to the JSONL
+	// check below and skip its full jsonc.ToJSON + json.Valid pass.
+	trim := bytes.TrimSpace(data)
 	if len(trim) > 0 && (trim[0] == '{' || trim[0] == '[') {
 		// Check if this might be JSONL (multiple lines): every non-empty
 		// line must start with { or [. Scan lazily and bail on the first
