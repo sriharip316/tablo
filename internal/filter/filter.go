@@ -363,10 +363,12 @@ func (f *Filter) isNumeric(value any) bool {
 	}
 }
 
-// isNumericString checks if a string represents a numeric value
+// isNumericString checks if a string represents a numeric value. ErrRange is
+// accepted: the literal overflowed float64 but parses to ±Inf, matching how
+// numericComparison treats overflowing row values.
 func (f *Filter) isNumericString(s string) bool {
 	_, err := strconv.ParseFloat(s, 64)
-	return err == nil
+	return err == nil || errors.Is(err, strconv.ErrRange)
 }
 
 // compareExactIntegers compares rowValue against condStr exactly when both

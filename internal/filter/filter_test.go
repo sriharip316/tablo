@@ -909,3 +909,44 @@ func TestFilter_OverflowThreshold(t *testing.T) {
 		t.Errorf("expected five to match > -Inf, got %v", res)
 	}
 }
+
+func TestFilter_OverflowEquality(t *testing.T) {
+	rows := []flatten.FlatKV{
+		{"name": "big", "score": json.Number("1e309")},
+		{"name": "five", "score": json.Number("5")},
+	}
+
+	// An overflowing row value and an overflowing threshold are both +Inf,
+	// so "=" must agree with ">=" (the big row was missed via string
+	// comparison before the fix).
+	conds, err := ParseConditions([]string{"score=1e310"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res := NewFilter(conds).Apply(rows)
+	if len(res) != 1 || res[0]["name"] != "big" {
+		t.Errorf("expected only big to match score=+Inf, got %v", res)
+	}
+
+	// != is the exact negation of =
+	conds, err = ParseConditions([]string{"score!=1e310"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res = NewFilter(conds).Apply(rows)
+	if len(res) != 1 || res[0]["name"] != "five" {
+		t.Errorf("expected only five to match score!=+Inf, got %v", res)
+	}
+
+	// Underflowing literals (below the smallest subnormal) parse to 0 with
+	// no error, so an underflow threshold equals zero on both sides.
+	zeroRows := []flatten.FlatKV{{"name": "zero", "score": json.Number("0")}}
+	conds, err = ParseConditions([]string{"score=1e-400"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res = NewFilter(conds).Apply(zeroRows)
+	if len(res) != 1 || res[0]["name"] != "zero" {
+		t.Errorf("expected zero to match underflowing threshold, got %v", res)
+	}
+}
