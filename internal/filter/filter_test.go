@@ -2,6 +2,7 @@ package filter
 
 import (
 	"encoding/json"
+	"math"
 	"testing"
 
 	"github.com/sriharip316/tablo/internal/flatten"
@@ -675,4 +676,86 @@ func slicesEqual(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// Regression: non-numeric row values and NaN must not match numeric filters.
+func TestFilter_NonNumericAndNaNNotComparable(t *testing.T) {
+	rows := []flatten.FlatKV{
+		{"name": "text", "score": "N/A"},
+		{"name": "empty", "score": ""},
+		{"name": "null", "score": nil},
+		{"name": "nan", "score": math.NaN()},
+		{"name": "zero", "score": 0.0},
+	}
+
+	tests := []struct {
+		name      string
+		condition string
+		wantNames []string
+	}{
+		{
+			name:      "less than excludes non-numeric and NaN",
+			condition: "score<10",
+			wantNames: []string{"zero"},
+		},
+		{
+			name:      "NaN equality matches nothing",
+			condition: "score=NaN",
+			wantNames: []string{},
+		},
+		{
+			name:      "NaN less-than-equal matches nothing",
+			condition: "score<=NaN",
+			wantNames: []string{},
+		},
+		{
+			name:      "NaN greater-than-equal matches nothing",
+			condition: "score>=NaN",
+			wantNames: []string{},
+		},
+		{
+			name:      "NaN greater-than matches nothing",
+			condition: "score>NaN",
+			wantNames: []string{},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			conds, err := ParseConditions([]string{tt.condition})
+			if err != nil {
+				t.Fatalf("unexpected parse error: %v", err)
+			}
+			flt := NewFilter(conds)
+			res := flt.Apply(rows)
+			var gotNames []string
+			for _, r := range res {
+				gotNames = append(gotNames, r["name"].(string))
+			}
+			if !slicesEqual(gotNames, tt.wantNames) {
+				t.Errorf("got %v, want %v", gotNames, tt.wantNames)
+			}
+		})
+	}
+}
+
+// Regression: string values that parse as numbers still compare numerically.
+func TestFilter_NumericStringRowValuesStillCompare(t *testing.T) {
+	rows := []flatten.FlatKV{
+		{"name": "low", "score": "5"},
+		{"name": "high", "score": "20"},
+	}
+
+	conds, err := ParseConditions([]string{"score<10"})
+	if err != nil {
+		t.Fatalf("unexpected parse error: %v", err)
+	}
+	res := NewFilter(conds).Apply(rows)
+	var gotNames []string
+	for _, r := range res {
+		gotNames = append(gotNames, r["name"].(string))
+	}
+	if want := []string{"low"}; !slicesEqual(gotNames, want) {
+		t.Errorf("got %v, want %v", gotNames, want)
+	}
 }

@@ -3,6 +3,7 @@ package filter
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -221,14 +222,22 @@ func (f *Filter) compareValues(rowValue any, condition Condition) bool {
 		return f.equalComparison(rowValue, condStr)
 	case OpNotEqual:
 		return !f.equalComparison(rowValue, condStr)
-	case OpGreaterThan:
-		return f.numericComparison(rowValue, condStr) > 0
-	case OpGreaterThanEqual:
-		return f.numericComparison(rowValue, condStr) >= 0
-	case OpLessThan:
-		return f.numericComparison(rowValue, condStr) < 0
-	case OpLessThanEqual:
-		return f.numericComparison(rowValue, condStr) <= 0
+	case OpGreaterThan, OpGreaterThanEqual, OpLessThan, OpLessThanEqual:
+		c, ok := f.numericComparison(rowValue, condStr)
+		if !ok {
+			// Non-numeric or NaN values never satisfy a numeric range check.
+			return false
+		}
+		switch condition.Operator {
+		case OpGreaterThan:
+			return c > 0
+		case OpGreaterThanEqual:
+			return c >= 0
+		case OpLessThan:
+			return c < 0
+		default:
+			return c <= 0
+		}
 	case OpContains:
 		return strings.Contains(rowStr, condStr)
 	case OpNotContains:
@@ -260,34 +269,48 @@ func (f *Filter) equalComparison(rowValue any, condStr string) bool {
 
 	// Handle numeric values
 	if f.isNumeric(rowValue) && f.isNumericString(condStr) {
-		return f.numericComparison(rowValue, condStr) == 0
+		if c, ok := f.numericComparison(rowValue, condStr); ok {
+			return c == 0
+		}
+		return false
 	}
 
 	// Default to string comparison
 	return f.valueToString(rowValue) == condStr
 }
 
-// numericComparison compares numeric values, returns -1, 0, or 1
-func (f *Filter) numericComparison(rowValue any, condStr string) int {
-	rowNum := f.toFloat64(rowValue)
+// numericComparison compares numeric values, returns -1, 0, or 1. ok is false
+// when the values are not comparable as numbers: the row value is not numeric,
+// or either side is NaN. When the condition itself is not numeric, falls back
+// to a string comparison of the stringified row value.
+func (f *Filter) numericComparison(rowValue any, condStr string) (int, bool) {
 	condNum, err := strconv.ParseFloat(condStr, 64)
 	if err != nil {
 		// If condition is not numeric, fall back to string comparison
 		rowStr := f.valueToString(rowValue)
 		if rowStr < condStr {
-			return -1
+			return -1, true
 		} else if rowStr > condStr {
-			return 1
+			return 1, true
 		}
-		return 0
+		return 0, true
+	}
+	if math.IsNaN(condNum) {
+		// NaN never compares equal to, above, or below any value
+		return 0, false
+	}
+
+	rowNum, ok := f.toFloat64(rowValue)
+	if !ok {
+		return 0, false
 	}
 
 	if rowNum < condNum {
-		return -1
+		return -1, true
 	} else if rowNum > condNum {
-		return 1
+		return 1, true
 	}
-	return 0
+	return 0, true
 }
 
 // valueToString converts any value to its string representation
@@ -331,45 +354,55 @@ func (f *Filter) isNumericString(s string) bool {
 	return err == nil
 }
 
-// toFloat64 converts numeric values to float64
-func (f *Filter) toFloat64(value any) float64 {
+// toFloat64 converts numeric values to float64. ok is false when the value is
+// not numeric or is NaN (NaN is never comparable).
+func (f *Filter) toFloat64(value any) (float64, bool) {
+	var n float64
 	switch v := value.(type) {
 	case int:
-		return float64(v)
+		n = float64(v)
 	case int8:
-		return float64(v)
+		n = float64(v)
 	case int16:
-		return float64(v)
+		n = float64(v)
 	case int32:
-		return float64(v)
+		n = float64(v)
 	case int64:
-		return float64(v)
+		n = float64(v)
 	case uint:
-		return float64(v)
+		n = float64(v)
 	case uint8:
-		return float64(v)
+		n = float64(v)
 	case uint16:
-		return float64(v)
+		n = float64(v)
 	case uint32:
-		return float64(v)
+		n = float64(v)
 	case uint64:
-		return float64(v)
+		n = float64(v)
 	case float32:
-		return float64(v)
+		n = float64(v)
 	case float64:
-		return v
+		n = v
 	case json.Number:
-		if n, err := v.Float64(); err == nil {
-			return n
+		parsed, err := v.Float64()
+		if err != nil {
+			return 0, false
 		}
-		return 0
+		n = parsed
 	default:
 		// Try to parse as string
-		if s := f.valueToString(value); s != "" {
-			if f, err := strconv.ParseFloat(s, 64); err == nil {
-				return f
-			}
+		s := f.valueToString(value)
+		if s == "" {
+			return 0, false
 		}
-		return 0
+		parsed, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			return 0, false
+		}
+		n = parsed
 	}
+	if math.IsNaN(n) {
+		return 0, false
+	}
+	return n, true
 }
